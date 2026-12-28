@@ -1,0 +1,6 @@
+{
+  "name": "Analogue Scientific Commons",
+  "description": "A personalized, interactive scientific matchmaking network connecting scientists, funding opportunities, research projects, and institutions using the ASEH research ecosystem dataset.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
