@@ -385,7 +385,8 @@ export function runUniverseNlSearch(
   rawQuery: string,
   layout: UniverseLayout,
   dataset: AsehDataset,
-  overrides?: SearchFilterOverrides
+  overrides?: SearchFilterOverrides,
+  semanticScores?: ReadonlyMap<string,number>
 ): NlSearchResult | null {
   const trimmed = rawQuery.trim();
   if (!trimmed) return null;
@@ -429,15 +430,16 @@ export function runUniverseNlSearch(
   // Researchers' provider records may omit their discipline. Evaluate their actual
   // linked project titles, summaries, and reported topics, not just their names
   // or institutions. Use complete projectIds rather than the graph's sampled edges.
-  const linkedEvidence = new Map<string, { projectId: string; title: string; exact: string[]; related: string[]; strength: number }>();
+  const linkedEvidence = new Map<string, { projectId: string; title: string; exact: string[]; related: string[]; strength: number; semantic?: number }>();
   if (parsed.themeTerms.length && (!parsed.entityKinds.length || parsed.entityKinds.includes('scientist'))) {
     const relatedTerms = parsed.expandedTerms.filter(t => !parsed.themeTerms.includes(t));
     for (const p of dataset.projects) {
       const text = normalizeTopicText([p.title, p.summary, p.discipline, ...(p.topics || [])].filter(Boolean).join(' '));
       const exact = parsed.themeTerms.filter(t => containsTopic(text, t));
       const related = relatedTerms.filter(t => containsTopic(text, t));
-      if (exact.length || related.length) linkedEvidence.set(p.id, {
-        projectId: p.id, title: p.title, exact, related, strength: exact.length * 4 + Math.min(3, related.length),
+      const semantic = semanticScores?.get(p.id);
+      if (exact.length || related.length || semantic !== undefined) linkedEvidence.set(p.id, {
+        projectId: p.id, title: p.title, exact, related, semantic, strength: exact.length * 4 + Math.min(3, related.length) + (semantic ?? 0)*3,
       });
     }
   }
@@ -525,7 +527,7 @@ export function runUniverseNlSearch(
 
     // Search linked research for individuals even when provider discipline labels
     // are missing. Preserve explicit evidence and label the association honestly.
-    let projectEvidence: { projectId: string; title: string; exact: string[]; related: string[]; strength: number } | undefined;
+    let projectEvidence: { projectId: string; title: string; exact: string[]; related: string[]; strength: number; semantic?: number } | undefined;
     if (rec.entity.kind === 'scientist') {
       for (const id of rec.entity.item.projectIds) {
         const candidate = linkedEvidence.get(id);
@@ -533,12 +535,31 @@ export function runUniverseNlSearch(
       }
       if (projectEvidence) {
         score += projectEvidence.exact.length ? 25 : 10;
-        matchedReasons.push(`Linked research: ${projectEvidence.title} · Evidence terms: ${[...projectEvidence.exact, ...projectEvidence.related].slice(0, 4).join(', ')} · Research association; professional title not verified`);
+        const terms = [...projectEvidence.exact, ...projectEvidence.related].slice(0, 4).join(', ');
+        matchedReasons.push(`Linked research: ${projectEvidence.title} · ${terms ? 'Evidence terms: '+terms : 'AI semantic association'} · Research association; professional title not verified`);
       } else if (researcherTopicIntent && parsed.themeTerms.length) {
         // Do not label a person a domain expert just because their employer has
         // a relevant word in its name.
         continue;
       }
+    }
+
+    // Model scores supplement lexical evidence; structured filters above remain
+    // mandatory. For people, associations come only from real linked projects.
+    let semanticSimilarity: number | undefined = semanticScores?.get(rec.id) ?? projectEvidence?.semantic;
+    if (rec.entity.kind === 'organization' || rec.entity.kind === 'funder') {
+      const ids = rec.entity.kind === 'organization' ? rec.entity.item.projectIds :
+        [...rec.entity.item.loadedProjectIds, ...rec.entity.item.opportunityIds];
+      for (const id of ids) {
+        const similarity = semanticScores?.get(id);
+        if (similarity !== undefined && (semanticSimilarity === undefined || similarity > semanticSimilarity)) {
+          semanticSimilarity = similarity;
+        }
+      }
+    }
+    if (semanticSimilarity !== undefined) {
+      score += 32 * semanticSimilarity;
+      matchedReasons.push(`AI semantic similarity: ${semanticSimilarity.toFixed(2)} (candidate, not a probability)`);
     }
 
     // Discipline boost
@@ -556,7 +577,7 @@ export function runUniverseNlSearch(
       parsed.themeTerms.length === 0 &&
       (parsed.minAmount !== null || parsed.maxDeadlineDays !== null || parsed.geoLabel !== null || parsed.entityKinds.length > 0 || parsed.disciplines.length > 0);
 
-    if (!hasHardOnly && parsed.themeTerms.length > 0 && exactTermHits === 0 && conceptHits === 0 && !projectEvidence) {
+    if (!hasHardOnly && parsed.themeTerms.length > 0 && exactTermHits === 0 && conceptHits === 0 && !projectEvidence && semanticSimilarity === undefined) {
       continue;
     }
 
@@ -637,6 +658,6 @@ export function runUniverseNlSearch(
     matchCounts,
     contextCount: contextualIds.size,
     centroid: cnt > 0 ? { x: cx / cnt, y: cy / cnt, z: cz / cnt } : null,
-    engineLabel: 'On-device keyword and related-concept search ($0 / private)',
+    engineLabel: semanticScores ? 'Hybrid keyword + Potion 8M semantic search (on device)' : 'On-device keyword and related-concept search ($0 / private)',
   };
 }

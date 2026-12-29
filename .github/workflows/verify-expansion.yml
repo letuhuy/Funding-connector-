@@ -24,6 +24,20 @@ jobs:
       - run: node --experimental-strip-types scripts/test-loader.mjs
       - run: node --experimental-strip-types scripts/test-search.mjs
       - run: bun install --frozen-lockfile
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        id: semantic-cache
+        with:
+          path: public/semantic-model
+          key: semantic-potion8m-${{ hashFiles('scripts/prepare-semantic-model.py') }}
+      - name: Package pinned local embedding model
+        if: steps.semantic-cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --disable-pip-version-check tokenizers==0.21.4
+          python scripts/prepare-semantic-model.py
+      - run: node --experimental-strip-types scripts/test-semantic.mjs
       - run: bun run build
       - name: Install isolated browser test tools
         run: |

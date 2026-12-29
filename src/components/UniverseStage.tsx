@@ -55,6 +55,7 @@ import { UniverseFallback2D } from './UniverseFallback2D';
 import { UniverseTextView } from './UniverseTextView';
 import { UniverseLegend } from './UniverseLegend';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
+import type { SemanticDocument, SemanticHit } from '../data/semanticModel';
 
 interface UniverseStageProps {
   dataset: AsehDataset;
@@ -216,9 +217,64 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   const [searchBarOpen, setSearchBarOpen] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  // Optional on-device semantic mode. Keyword results are always available immediately.
+  const [semanticEnabled, setSemanticEnabled] = useState(false);
+  const [semanticStatus, setSemanticStatus] = useState('');
+  const [semanticResult, setSemanticResult] = useState<{query:string;dataset:AsehDataset;scores:Map<string,number>}|null>(null);
+  const semanticWorker = useRef<{worker:Worker;dataset:AsehDataset}|null>(null);
+  const semanticSeq = useRef(0);
+  useEffect(() => () => { semanticWorker.current?.worker.terminate(); semanticWorker.current=null; }, []);
+  useEffect(() => {
+    const requestId=++semanticSeq.current;
+    setSemanticResult(null);
+    if (!semanticEnabled || !nlQuery.trim()) {
+      setSemanticStatus('');
+      if (!semanticEnabled) {semanticWorker.current?.worker.terminate();semanticWorker.current=null;}
+      return;
+    }
+    let docs:SemanticDocument[]|undefined;
+    if (semanticWorker.current?.dataset!==dataset) {
+      semanticWorker.current?.worker.terminate();
+      try {
+        const worker=new Worker(new URL('../data/semanticSearch.worker.ts',import.meta.url),{type:'module'});
+        semanticWorker.current={worker,dataset};
+      } catch {
+        semanticWorker.current=null;
+        setSemanticStatus('AI unavailable · keyword results');
+        return;
+      }
+      docs=[
+        ...dataset.projects.map(p=>({id:p.id,kind:'project' as const,text:[p.title,p.discipline,...(p.topics||[]),p.summary?.slice(0,2200)].filter(Boolean).join(' ')})),
+        ...dataset.opportunities.map(o=>({id:o.id,kind:'opportunity' as const,text:[o.title,o.summary?.slice(0,2200)].filter(Boolean).join(' ')})),
+      ];
+    }
+    const worker=semanticWorker.current!.worker;
+    setSemanticStatus('AI preparing · keyword results available');
+    worker.onmessage=(event:MessageEvent<{id:number;status:string;hits?:SemanticHit[];progress?:number}>)=>{
+      const msg=event.data;
+      if(msg.id!==semanticSeq.current)return;
+      if(msg.status==='ready'){
+        setSemanticResult({query:nlQuery,dataset,scores:new Map((msg.hits||[]).map(h=>[h.id,h.similarity]))});
+        setSemanticStatus('AI + keywords · loaded data');
+      }else if(msg.status==='error'){
+        setSemanticStatus('AI unavailable · keyword results');
+        worker.terminate();
+        if(semanticWorker.current?.worker===worker)semanticWorker.current=null;
+      }else if(msg.status==='indexing')setSemanticStatus(`AI indexing ${msg.progress||0}% · keyword results available`);
+      else if(msg.status==='loading')setSemanticStatus('AI downloading local model · keyword results available');
+    };
+    worker.onerror=()=>{
+      if(requestId!==semanticSeq.current)return;
+      setSemanticStatus('AI unavailable · keyword results');
+      worker.terminate();if(semanticWorker.current?.worker===worker)semanticWorker.current=null;
+    };
+    worker.postMessage({id:requestId,query:nlQuery,docs,base:new URL('./semantic-model/',document.baseURI).href});
+    return ()=>{semanticSeq.current++;};
+  },[nlQuery,dataset,semanticEnabled]);
+  const scores=semanticEnabled && semanticResult?.query===nlQuery && semanticResult.dataset===dataset ? semanticResult.scores : undefined;
   const nlResult = useMemo(
-    () => runUniverseNlSearch(nlQuery, layout, dataset, nlOverrides),
-    [nlQuery, layout, dataset, nlOverrides]
+    () => runUniverseNlSearch(nlQuery, layout, dataset, nlOverrides, scores),
+    [nlQuery, layout, dataset, nlOverrides, scores]
   );
 
   // Shared UI & filter state preserved seamlessly across 3D | 2D | Text View
@@ -575,6 +631,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
                   `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'calls' : kind === 'institution' ? 'orgs' : kind + 's'}`
                 ).join(' · ')} in loaded data
               </span>
+              {semanticEnabled && semanticStatus && <span role="status" className="text-[#86EFAC]">{semanticStatus}</span>}
               {nlResult.researchEvidenceById.size > 0 && nlResult.parsed.entityKinds.includes('scientist') && (
                 <span className="text-[#9BB0CB]">Linked research, not verified professional titles</span>
               )}
@@ -767,6 +824,11 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
           >
             <Search className="w-2.5 h-2.5" />
             {searchBarOpen ? 'Hide Search' : 'Search Universe'}
+          </button>
+          <button type="button" onClick={()=>setSemanticEnabled(v=>!v)} aria-pressed={semanticEnabled}
+            title="On-device AI semantic search · first use downloads a small model"
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t text-[10px] font-mono border ${semanticEnabled?'bg-[#123B32] text-[#86EFAC] border-[#10B981]':'bg-[#0B1220] border-[#243248] text-[#9BB0CB]'}`}>
+            AI: {semanticEnabled?'On':'Off'}
           </button>
           <button
             type="button"
