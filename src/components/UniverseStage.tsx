@@ -386,7 +386,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   ];
 
   return (
-    <div className="relative w-full h-full min-h-[calc(100vh-56px)] bg-[#060A13] overflow-hidden select-none text-[#E7ECF2]">
+    <div className="relative w-full h-full min-h-0 bg-[#060A13] overflow-hidden select-none text-[#E7ECF2]">
       {/* Active View Layer */}
       <div
         className={`absolute inset-0 transition-[opacity,transform] duration-200 ease-out ${
@@ -537,7 +537,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       </div>
 
       {/* Persistent Collapsible Bottom Natural Language Search + Layer Controls */}
-      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center pb-2.5 sm:pb-3 pointer-events-none">
+      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center max-h-full pb-2.5 sm:pb-3 pointer-events-none">
+        <div className="w-full min-h-0 overflow-y-auto overscroll-contain">
         {/* Suggested Queries Popover */}
         {showSuggestions && searchBarOpen && (
           <div className="pointer-events-auto mb-1.5 w-full rounded-lg bg-[#09101E] border border-[#243248] p-2.5 shadow-2xl space-y-1.5">
@@ -661,73 +662,6 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
           </div>
         )}
 
-        {/* Small Toggle Tab row: Search toggle + Controls toggle */}
-        <div className="pointer-events-auto flex items-center gap-1.5 mb-1">
-          <button
-            type="button"
-            onClick={() => setSearchBarOpen((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
-          >
-            <Search className="w-2.5 h-2.5" />
-            {searchBarOpen ? 'Hide Search' : 'Search Universe'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setDockOpen((o) => !o)}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
-          >
-            {dockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-            {dockOpen ? 'Hide Controls' : 'Controls & Layers'}
-          </button>
-        </div>
-
-        {/* Main Natural Language Search Bar */}
-        {searchBarOpen && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              executeNlSearch(nlDraft);
-            }}
-            className="pointer-events-auto w-full rounded-lg bg-[#0A111E] border border-[#2C3F5E] px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 shadow-2xl"
-          >
-            <Search className="w-4 h-4 text-[#7E96B8] shrink-0" />
-            <input
-              value={nlDraft}
-              onChange={(e) => setNlDraft(e.target.value)}
-              placeholder="Explore the scientific universe — describe what you are looking for…"
-              aria-label="Natural language search across the scientific universe"
-              className="flex-1 min-w-0 bg-transparent text-xs sm:text-[13px] text-[#F1F5F9] outline-none placeholder:text-[#647896]"
-            />
-            <button
-              type="button"
-              onClick={() => setShowSuggestions((s) => !s)}
-              title="Suggested queries"
-              aria-label="Toggle suggested queries"
-              className={`p-1.5 rounded hover:bg-[#162236] transition-colors shrink-0 ${
-                showSuggestions ? 'text-[#F5C84C]' : 'text-[#7E96B8]'
-              }`}
-            >
-              <Lightbulb className="w-3.5 h-3.5" />
-            </button>
-            {(nlDraft || nlQuery) && (
-              <button
-                type="button"
-                onClick={clearAllSearchAndFilters}
-                aria-label="Clear search"
-                className="p-1.5 rounded text-[#7E96B8] hover:text-white hover:bg-[#162236] shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded-md bg-[#10B981] hover:bg-[#059669] text-[#042318] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              Search
-            </button>
-          </form>
-        )}
-
         {/* Collapsible Layer & Display Controls Dock */}
         {dockOpen && (
           <div className="pointer-events-auto mt-1.5 w-full rounded-lg bg-[#0A111E]/96 border border-[#243248] px-3 py-2 flex flex-col gap-2 shadow-2xl">
@@ -814,6 +748,77 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             </div>
           </div>
         )}
+        </div>
+
+        {/* Small Toggle Tab row: Search toggle + Controls toggle */}
+        <div className="pointer-events-auto shrink-0 flex items-center gap-1.5 mt-1 mb-1">
+          <button
+            type="button"
+            onClick={() => setSearchBarOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
+          >
+            <Search className="w-2.5 h-2.5" />
+            {searchBarOpen ? 'Hide Search' : 'Search Universe'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDockOpen((o) => !o)}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
+          >
+            {dockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            {dockOpen ? 'Hide Controls' : 'Controls & Layers'}
+          </button>
+        </div>
+
+        {/* Main Natural Language Search Bar */}
+        {searchBarOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeNlSearch(nlDraft);
+            }}
+            className="pointer-events-auto shrink-0 w-full rounded-lg bg-[#0A111E] border border-[#2C3F5E] px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 shadow-2xl"
+          >
+            <Search className="w-4 h-4 text-[#7E96B8] shrink-0" />
+            <input
+              value={nlDraft}
+              onChange={(e) => setNlDraft(e.target.value)}
+              placeholder="Search the scientific universe…"
+              aria-label="Natural language search across the scientific universe"
+              enterKeyHint="search"
+              className="flex-1 min-w-0 bg-transparent text-xs sm:text-[13px] text-[#F1F5F9] outline-none placeholder:text-[#647896]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowSuggestions((s) => !s)}
+              title="Suggested queries"
+              aria-label="Toggle suggested queries"
+              className={`p-1.5 rounded hover:bg-[#162236] transition-colors shrink-0 ${
+                showSuggestions ? 'text-[#F5C84C]' : 'text-[#7E96B8]'
+              }`}
+            >
+              <Lightbulb className="w-3.5 h-3.5" />
+            </button>
+            {(nlDraft || nlQuery) && (
+              <button
+                type="button"
+                onClick={clearAllSearchAndFilters}
+                aria-label="Clear search"
+                className="p-1.5 rounded text-[#7E96B8] hover:text-white hover:bg-[#162236] shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-md bg-[#10B981] hover:bg-[#059669] text-[#042318] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              Search
+            </button>
+          </form>
+        )}
+
+
       </div>
     </div>
   );

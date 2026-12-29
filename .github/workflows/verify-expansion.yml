@@ -24,3 +24,11 @@ jobs:
       - run: node --experimental-strip-types scripts/test-loader.mjs
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/aseh-playwright" --no-audit --no-fund playwright@1.58.2
+          node "$RUNNER_TEMP/aseh-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Verify mobile search stays in viewport
+        env:
+          ASEH_PLAYWRIGHT_DIR: ${{ runner.temp }}/aseh-playwright
+        run: node scripts/test-mobile-layout.mjs
