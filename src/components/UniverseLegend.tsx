@@ -282,7 +282,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
             {/* 4. Provenance summary */}
             <div className="pt-2 border-t border-[#1B2639] font-mono text-[9.5px] text-[#7A8EA8] space-y-0.5 tabular-nums">
               <div>Observed: {classificationStats.observedProjects.toLocaleString('en-US')} projects</div>
-              <div>Inferred (text): {classificationStats.inferredProjects.toLocaleString('en-US')} projects</div>
+              <div>Inferred (including tentative/provisional): {classificationStats.inferredProjects.toLocaleString('en-US')} projects</div>
               <div>Unclassified: {classificationStats.missingProjects.toLocaleString('en-US')} projects</div>
             </div>
           </div>
@@ -291,3 +291,4 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
     </div>
   );
 };
+

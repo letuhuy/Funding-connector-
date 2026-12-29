@@ -32,6 +32,8 @@ import {
 } from './components/ScientificUniverse';
 import { UniverseStage } from './components/UniverseStage';
 import { DataCoverageControl } from './components/DataCoverageControl';
+import { ClassificationControl } from './components/ClassificationControl';
+import { applyPhase2b, isClassificationMode, loadPhase2b, type ClassificationMode, type Phase2bIndex } from './data/phase2b';
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
 
@@ -82,7 +84,23 @@ export default function App() {
 }
 
 function CommonsApp() {
-  const [dataset, setDataset] = useState<AsehDataset | null>(null);
+  const [rawDataset, setDataset] = useState<AsehDataset | null>(null);
+  const [classificationMode, setClassificationMode] = useState<ClassificationMode>(() => {
+    try { const v = localStorage.getItem('aseh-classification-mode'); if (isClassificationMode(v)) return v; } catch {}
+    return 'conservative';
+  });
+  const [classificationIndex, setClassificationIndex] = useState<Phase2bIndex | null>(null);
+  const [classificationStatus, setClassificationStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const initClassification = useCallback(() => {
+    setClassificationStatus('loading');
+    loadPhase2b().then(index => { setClassificationIndex(index); setClassificationStatus('ready'); })
+      .catch(() => setClassificationStatus('error'));
+  }, []);
+  useEffect(() => { initClassification(); }, [initClassification]);
+  useEffect(() => { try { localStorage.setItem('aseh-classification-mode', classificationMode); } catch {} }, [classificationMode]);
+  const dataset = useMemo(() => rawDataset && classificationIndex
+    ? applyPhase2b(rawDataset, classificationIndex, classificationMode)
+    : rawDataset, [rawDataset, classificationIndex, classificationMode]);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
   const [coveragePercent, setCoveragePercent] = useState(2);
@@ -153,7 +171,14 @@ function CommonsApp() {
   const [pubLoading, setPubLoading] = useState(false);
 
   const [expandedOrgs, setExpandedOrgs] = useState<Set<string>>(new Set());
-  const [selectedEntity, setSelectedEntity] = useState<SelectedEntity | null>(null);
+  const [storedSelectedEntity, setSelectedEntity] = useState<SelectedEntity | null>(null);
+  const selectedEntity = useMemo(() => {
+    if (storedSelectedEntity?.kind === 'project') {
+      const item = dataset?.projectById.get(storedSelectedEntity.item.id);
+      if (item) return { ...storedSelectedEntity, item };
+    }
+    return storedSelectedEntity;
+  }, [storedSelectedEntity, dataset]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const cmdSeqRef = useRef(0);
@@ -519,6 +544,8 @@ function CommonsApp() {
               onClearCache={() => void handleClearCache()}
               onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
             />
+            <ClassificationControl dataset={dataset} mode={classificationMode} onChange={setClassificationMode}
+              status={classificationStatus} onRetry={initClassification} />
             <div className="flex-1 min-h-0 relative">
             <UniverseStage
               dataset={dataset}
@@ -577,3 +604,4 @@ function CommonsApp() {
     </div>
   );
 }
+

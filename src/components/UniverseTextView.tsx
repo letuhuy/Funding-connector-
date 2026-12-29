@@ -13,7 +13,7 @@ import {
 import type { AsehDataset, SelectedEntity } from '../types/commons';
 import type { UniverseLayout, UniverseNodeKind, UniverseNodeRecord } from '../data/universeLayout';
 import type { DisciplineId } from '../data/disciplines';
-import { DISCIPLINE_BY_ID, classifyDisciplines } from '../data/disciplines';
+import { DISCIPLINE_BY_ID, classifyProjectDiscipline, projectDisciplineLabel, projectDisciplineBasis } from '../data/disciplines';
 import { inferRegionFromRecord, type NlSearchResult } from '../data/nlSearchEngine';
 import { computeDeadlineInfo, formatExactMoney } from '../data/matchingEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
@@ -208,21 +208,12 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         if (nlResult && !nlResult.directMatchIds.has(p.id)) continue;
         if (filterKind && filterKind !== 'project') continue;
 
-        const hasDiscFilter = !!filterDiscipline || hiddenDisciplines.size > 0;
-        const rawDisc = (p.discipline || '').trim();
-        let primaryId: DisciplineId = 'unclassified';
-        let primaryColor = DISCIPLINE_BY_ID.get('unclassified')!.color;
-        let basis: 'observed' | 'inferred' | 'missing' = 'missing';
-        if (hasDiscFilter) {
-          const cls = classifyDisciplines([rawDisc, ...(p.topics || [])], p.title, p.id);
-          primaryId = cls.primaryId;
-          primaryColor = cls.primaryColor;
-          basis = cls.basis;
-          const mixHit = filterDiscipline ? cls.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16) : true;
-          if (!matchesFilters(p.id, 'project', primaryId, mixHit)) continue;
-        } else if (rawDisc && rawDisc.toLowerCase() !== 'unclassified') {
-          basis = 'observed';
-        }
+        const cls = classifyProjectDiscipline(p);
+        const primaryId = cls.primaryId;
+        const primaryColor = cls.primaryColor;
+        const basis = cls.basis;
+        const mixHit = filterDiscipline ? cls.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16) : true;
+        if (!matchesFilters(p.id, 'project', primaryId, mixHit)) continue;
 
         const amtNum = p.amount !== null && p.amount !== undefined && p.amount !== '' ? Number(p.amount) : null;
         const validAmt = amtNum && Number.isFinite(amtNum) && amtNum > 0 ? amtNum : null;
@@ -231,7 +222,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
           id: p.id,
           kind: 'project',
           name: p.title,
-          disciplineLabel: rawDisc || 'Unclassified',
+          disciplineLabel: projectDisciplineLabel(p, cls),
           primaryColor,
           classificationBasis: basis,
           relevance: nlResult?.scoreById.get(p.id) ?? null,
@@ -343,7 +334,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         url = safeHref(op.url);
       } else if (r.entity.kind === 'project') {
         const p = r.entity.item;
-        const cls = record ? record.classification : classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id);
+        const cls = record ? record.classification : classifyProjectDiscipline(p);
         fundingLabel = formatExactMoney(p.amount, p.currency) + (p.measure ? ` (${p.measure.replaceAll('_', ' ')})` : '');
         location = inferRegionFromRecord(p.provider, p.orgs?.map((o) => o.name).join(' ') || p.title, p.url);
         subMeta = `${p.funders?.map((x) => x.name + (x.relation === 'administered_by' ? ' (administrator)' : '')).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
@@ -354,11 +345,11 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
             id: p.id,
             kind: 'project',
             label: p.title,
-            subtitle: `${DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel} (${cls.basis}) · ${p.status || 'unknown'}`,
+            subtitle: `${projectDisciplineLabel(p, cls)} · ${projectDisciplineBasis(p, cls)} · ${p.status || 'unknown'}`,
             pos: cl.center,
             size: 0.35,
             clusterId: cls.primaryId,
-            discipline: p.discipline || DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel,
+            discipline: projectDisciplineLabel(p, cls),
             classification: cls,
             amount: r.sortAmount,
             currency: p.currency || null,
@@ -561,7 +552,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
                             <span className="text-[11px] text-[#CBD5E1]">{row.record.discipline}</span>
                           </div>
                           <div className="text-[9.5px] font-mono text-[#6E829E]">
-                            {row.record.classification.basis === 'observed'
+                            {row.record.entity.kind === 'project' ? projectDisciplineBasis(row.record.entity.item, row.record.classification) : row.record.classification.basis === 'observed'
                               ? 'Observed'
                               : row.record.classification.basis === 'inferred'
                                 ? 'Inferred'
@@ -650,6 +641,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] font-mono text-[#9EB2CE]">
                     <span>{row.record.discipline}</span>
+                    {row.record.entity.kind === 'project' && <span>· {projectDisciplineBasis(row.record.entity.item, row.record.classification)}</span>}
                     <span>· {row.fundingLabel}</span>
                     {row.record.kind === 'opportunity' && <span>· {row.deadlineLabel}</span>}
                     {row.relevance !== null && <span className="text-[#86EFAC]">· Rel {row.relevance}</span>}
@@ -719,3 +711,4 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     </div>
   );
 };
+
