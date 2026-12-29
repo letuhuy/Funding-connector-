@@ -145,7 +145,7 @@ export interface CountEntry {
 }
 
 export interface ExpansionBatch {
-  id: string; label: string; path: string; count: number; bytes: number; sha256: string; overview: boolean;
+  id: string; label: string; path: string; count: number; bytes: number; sha256: string; overview: boolean; decodedBytes: number; decodedSha256: string;
 }
 export interface ExpansionManifest {
   version: string; retrievedAt: string; complete: boolean;
