@@ -32,6 +32,8 @@ export default function App() {
   const [dataset, setDataset] = useState<AsehDataset | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [batchError, setBatchError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
@@ -144,6 +146,21 @@ export default function App() {
   useEffect(() => {
     initData();
   }, [initData]);
+
+  const switchBatch = async (batch: string) => {
+    if (batchLoading || batch === dataset?.activeBatch) return;
+    setBatchLoading(true);
+    setBatchError(null);
+    try {
+      const next = await loadAsehDataset(undefined, batch);
+      setSelectedEntity(null);
+      setDataset(next);
+    } catch (error) {
+      setBatchError(error instanceof Error ? error.message : 'Could not load batch.');
+    } finally {
+      setBatchLoading(false);
+    }
+  };
 
   const savedTotalCount = useMemo(() => {
     const entityCount = Object.values(savedState.statuses).filter(
@@ -261,7 +278,7 @@ export default function App() {
                 />
               </div>
               <p className="text-[11px] font-mono tabular-nums text-[#637896]">
-                ASEH snapshot · 100,205 projects · 39,724 scientists · 427,396 links
+                Loading baseline and international overview · no paid services
               </p>
             </div>
           )}
@@ -305,7 +322,7 @@ export default function App() {
 
         <div className="flex items-center gap-2 shrink-0">
           <span className="hidden sm:inline font-mono text-[10px] text-[#6E83A0] tabular-nums">
-            ASEH · {dataset.snapshot}
+            ASEH · {dataset.snapshot}{dataset.expansion ? " + expansion" : ""}
           </span>
           <button
             type="button"
@@ -342,7 +359,28 @@ export default function App() {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0">
         {view === 'universe' && (
-          <div className="flex-1 h-[calc(100vh-56px)] min-h-[560px]">
+          <div className="flex-1 min-h-[560px] flex flex-col">
+            {dataset.expansion && (
+              <div className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#1A2538] text-[11px] text-[#8EA2BF]">
+                <label className="flex items-center gap-2">
+                  <span>Dataset</span>
+                  <select aria-label="International project batch" disabled={batchLoading} value={dataset.activeBatch}
+                    onChange={e => void switchBatch(e.target.value)}
+                    className="max-w-[220px] rounded border border-[#30415C] bg-[#101928] text-[#E7ECF2] px-2 py-1">
+                    {dataset.expansion.batches.filter(b => b.overview).map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
+                    {Object.keys(dataset.expansion.projectsByProvider).map(provider => (
+                      <optgroup key={provider} label={provider}>
+                        {dataset.expansion!.batches.filter(b => !b.overview && b.id.startsWith(provider.toLowerCase() + '-')).map(b => <option key={b.id} value={b.id}>{b.label} ({b.count.toLocaleString()})</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <span>{batchLoading ? 'Loading selected batch…' : `${dataset.projects.length.toLocaleString()} projects loaded · ${dataset.expansion.counts.project.toLocaleString()} international records available`}</span>
+                <span>Partial expansion: NIH + CORDIS · search covers loaded batch + baseline</span>
+                {batchError && <span role="alert" className="text-red-400">{batchError}</span>}
+              </div>
+            )}
+            <div className="flex-1 h-[calc(100vh-108px)] min-h-[500px]">
             <UniverseStage
               dataset={dataset}
               localQuestions={localQuestions}
@@ -362,6 +400,7 @@ export default function App() {
               reducedMotion={reducedMotion}
               onToggleReducedMotion={() => setReducedMotion((r) => !r)}
             />
+            </div>
           </div>
         )}
 

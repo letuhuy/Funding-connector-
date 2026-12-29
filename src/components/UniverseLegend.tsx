@@ -249,7 +249,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2">
                   <span className="w-5 h-[2px] bg-[#60A5FA] inline-block rounded-full" />
-                  <span>Observed funding / grant link</span>
+                  <span>Observed funding / administering agency link</span>
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">

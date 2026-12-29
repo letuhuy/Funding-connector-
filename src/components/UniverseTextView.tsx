@@ -54,24 +54,21 @@ function safeHref(url?: string | null): string | null {
  * Sum recorded amounts strictly grouped by currency so we NEVER aggregate across currencies!
  */
 function summarizeFundingByCurrency(projectIds: string[], dataset: AsehDataset): { label: string; maxSingle: number | null; currency: string | null } {
-  const totals = new Map<string, number>();
-  let maxSingle: number | null = null;
-  let maxCurr: string | null = null;
-  for (const pid of projectIds) {
+  const totals = new Map<string, { currency: string; measure: string; amount: number }>();
+  for (const pid of new Set(projectIds)) {
     const p = dataset.projectById.get(pid);
-    if (!p || p.amount === null || p.amount === undefined || p.amount === '') continue;
-    const amt = Number(p.amount);
-    if (!Number.isFinite(amt) || amt <= 0) continue;
-    const curr = (p.currency || 'USD').toUpperCase();
-    totals.set(curr, (totals.get(curr) || 0) + amt);
-    if (maxSingle === null || amt > maxSingle) {
-      maxSingle = amt;
-      maxCurr = curr;
-    }
+    if (!p || p.amount === null || p.amount === undefined || p.amount === '' || !p.currency || !p.measure) continue;
+    const amount = Number(p.amount);
+    if (!Number.isFinite(amount) || amount < 0) continue;
+    const key = p.currency + ':' + p.measure;
+    const entry = totals.get(key) || { currency: p.currency, measure: p.measure, amount: 0 };
+    entry.amount += amount;
+    totals.set(key, entry);
   }
-  if (totals.size === 0) return { label: 'Not reported', maxSingle: null, currency: null };
-  const parts = [...totals.entries()].map(([curr, val]) => formatExactMoney(Math.round(val), curr));
-  return { label: parts.join(' + '), maxSingle: totals.values().next().value ?? null, currency: maxCurr };
+  if (!totals.size) return { label: 'Not reported', maxSingle: null, currency: null };
+  const groups = [...totals.values()];
+  const single = groups.length === 1 ? groups[0] : null;
+  return { label: groups.map(g => `${formatExactMoney(Math.round(g.amount), g.currency)} (${g.measure.replaceAll('_',' ')})`).join(' · '), maxSingle: single?.amount ?? null, currency: single?.currency ?? null };
 }
 
 export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
@@ -151,12 +148,12 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
           eligibilityText = (op.eligibility || '').trim();
         } else if (r.entity.kind === 'project') {
           const p = r.entity.item;
-          fundingLabel = formatExactMoney(p.amount, p.currency);
+          fundingLabel = formatExactMoney(p.amount, p.currency) + (p.measure ? ` (${p.measure.replaceAll("_"," ")})` : "");
           sortAmount = r.amount;
           dateStr = p.start || p.year || null;
           scientistCount = p.people?.length ?? null;
           location = inferRegionFromRecord(p.provider, p.orgs?.map((o) => o.name).join(' ') || p.title, p.url);
-          subMeta = `${p.funders?.map((x) => x.name).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
+          subMeta = `${p.funders?.map((x) => x.name + (x.relation === 'administered_by' ? ' (administrator)' : '')).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
           url = safeHref(p.url);
         } else if (r.entity.kind === 'scientist') {
           const s = r.entity.item;
