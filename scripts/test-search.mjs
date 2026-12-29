@@ -65,3 +65,38 @@ for (const query of ['archaeologists','physicists','sociologists','biologists','
 assert.deepEqual(parseNaturalLanguageQuery('funding opportunities for anthropologists').entityKinds, ['opportunity']);
 assert.deepEqual(parseNaturalLanguageQuery('archaeology projects').entityKinds, ['project']);
 console.log('Researcher regression passed:', anthropologists.matchCount, 'anthropology-related researchers, with linked evidence.');
+
+// Systematic equivalence checks for every supported profession. A nonzero-only
+// assertion missed the original 2-result biology bug.
+const professionFields = [
+  ['anthropologists','anthropology'], ['archaeologists','archaeology'], ['biologists','biology'],
+  ['microbiologists','microbiology'], ['zoologists','zoology'], ['ecologists','ecology'],
+  ['geologists','geology'], ['paleontologists','paleontology'], ['palaeontologists','paleontology'],
+  ['sociologists','sociology'], ['psychologists','psychology'], ['epidemiologists','epidemiology'],
+  ['virologists','virology'], ['immunologists','immunology'], ['geneticists','genetics'],
+  ['physicists','physics'], ['chemists','chemistry'], ['biochemists','biochemistry'],
+  ['economists','economics'], ['historians','history'], ['mathematicians','mathematics'],
+  ['astronomers','astronomy'], ['neuroscientists','neuroscience'], ['linguists','linguistics'],
+  ['demographers','demography'], ['statisticians','statistics'], ['botanists','botany'],
+  ['primatologists','primatology'],
+];
+for (const [role, field] of professionFields) {
+  const a = parseNaturalLanguageQuery(role);
+  const b = parseNaturalLanguageQuery(field + ' scientists');
+  assert.deepEqual(a.entityKinds, ['scientist'], role);
+  assert.deepEqual(a.themeTerms, b.themeTerms, role + ' canonical theme');
+  assert.deepEqual(a.expandedTerms, b.expandedTerms, role + ' equivalent expansion');
+}
+const biology = search('biologists');
+assert(biology.matchCount >= 300, 'Overview must recover hundreds of biology-linked researcher records');
+assert.equal(biology.researchEvidenceById.size, biology.matchCount);
+for (const alias of ['biologist','biology scientists','biological scientists','life scientists']) {
+  assert.deepEqual(search(alias).directMatchIds, biology.directMatchIds, alias);
+}
+for (const [role, field, min] of [['zoologists','zoology',20],['ecologists','ecology',50],['microbiologists','microbiology',50],['botanists','botany',10],['geneticists','genetics',30]]) {
+  const result = search(role);
+  assert(result.matchCount >= min, role + ' must recover substantive linked research');
+  assert.deepEqual(result.directMatchIds, search(field + ' scientists').directMatchIds, role);
+  assert.equal(result.researchEvidenceById.size, result.matchCount);
+}
+console.log('Scientific profession equivalence passed:', professionFields.length, 'professions;', biology.matchCount, 'biology-linked researchers.');
