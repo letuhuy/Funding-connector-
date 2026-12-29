@@ -471,7 +471,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       </div>
 
       {/* Top-Right Compact HUD: 3D Universe | 2D Universe | Text View + Collapsible Legend */}
-      <div className="absolute top-3.5 right-4 z-20 flex flex-col items-end gap-1.5">
+      <div className="absolute top-3.5 right-4 z-30 flex flex-col items-end gap-1.5">
         <div
           role="group"
           aria-label="Universe visualization mode"
@@ -537,7 +537,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       </div>
 
       {/* Persistent Collapsible Bottom Natural Language Search + Layer Controls */}
-      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center max-h-full pb-2.5 sm:pb-3 pointer-events-none">
+      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center max-h-[calc(100%-5rem)] pb-2.5 sm:pb-3 pointer-events-none">
         <div className="w-full min-h-0 overflow-y-auto overscroll-contain">
         {/* Suggested Queries Popover */}
         {showSuggestions && searchBarOpen && (
