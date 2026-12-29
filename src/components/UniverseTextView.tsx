@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -88,14 +88,24 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(0);
 
+  // Text search should lead with relevance regardless of the prior browse sort.
+  useEffect(() => {
+    if (nlResult?.query) {
+      setSortKey('relevance');
+      setSortDir('desc');
+      setTab('all');
+      setPage(0);
+    }
+  }, [nlResult?.query]);
+
   // Build normalized rows sharing exact same filters & NL search results as 2D/3D Universe
   const allRows = useMemo(() => {
     const pool: UniverseNodeRecord[] = [];
-    if (layers.funders) pool.push(...layout.funders);
-    if (layers.opportunities) pool.push(...layout.opportunities);
-    if (layers.projects) pool.push(...layout.projects);
-    if (layers.scientists) pool.push(...layout.scientists);
-    if (layers.institutions) pool.push(...layout.institutions);
+    if (nlResult || layers.funders) pool.push(...layout.funders);
+    if (nlResult || layers.opportunities) pool.push(...layout.opportunities);
+    if (nlResult || layers.projects) pool.push(...layout.projects);
+    if (nlResult || layers.scientists) pool.push(...layout.scientists);
+    if (nlResult || layers.institutions) pool.push(...layout.institutions);
 
     return pool
       .filter((r) => {
@@ -210,9 +220,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     return c;
   }, [allRows]);
 
-  const effectiveSortKey: SortKey = nlResult && sortKey === 'amount' && !allRows.some((x) => x.sortAmount !== null)
-    ? 'relevance'
-    : sortKey;
+  const effectiveSortKey: SortKey = sortKey;
 
   const filteredAndSorted = useMemo(() => {
     const list = tab === 'all' ? allRows : allRows.filter((x) => x.record.kind === tab);

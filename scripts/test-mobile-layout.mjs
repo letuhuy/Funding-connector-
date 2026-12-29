@@ -40,9 +40,10 @@ try {
   await visibleInViewport('dataset and layers expanded');
   await page.getByRole('button',{name:'Toggle suggested queries'}).click();
   await visibleInViewport('suggested queries expanded');
-  await input.fill('cancer');
+  await input.fill('archeology');
   await search.click();
   await page.getByText(/\b[\d,]+ matches?\b/).first().waitFor({timeout:30000});
+  assert(await page.getByText(/66 projects.*in loaded data/).count() > 0, 'Archaeology project count should be visible');
   await visibleInViewport('active search');
   await page.setViewportSize({width:390,height:500});
   await visibleInViewport('short mobile viewport');
