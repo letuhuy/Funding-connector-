@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   ChevronDown,
   ChevronUp,
-  Compass,
-  Landmark,
+  Lightbulb,
   RotateCcw,
   Search,
+  X,
 } from 'lucide-react';
 import type {
   AsehDataset,
@@ -15,7 +16,6 @@ import type {
   ScientistProfile,
   ScientificQuestion,
   SelectedEntity,
-  UserPerspective,
 } from '../types/commons';
 import {
   buildQuestionPositions,
@@ -34,7 +34,17 @@ import {
   matchFunderToProject,
   matchScientistToOpportunity,
 } from '../data/matchingEngine';
-import { STORAGE_KEYS } from '../data/defaults';
+import {
+  SUGGESTED_NL_QUERIES,
+  runUniverseNlSearch,
+  type SearchFilterOverrides,
+} from '../data/nlSearchEngine';
+import {
+  DEFAULT_FUNDER_PROFILE,
+  DEFAULT_SCIENTIST_PROFILE,
+  DEFAULT_WEIGHTS,
+  STORAGE_KEYS,
+} from '../data/defaults';
 import {
   ScientificUniverse,
   type MatchmakingEdge,
@@ -42,14 +52,15 @@ import {
   type UniverseLayers,
 } from './ScientificUniverse';
 import { UniverseFallback2D } from './UniverseFallback2D';
+import { UniverseTextView } from './UniverseTextView';
 import { UniverseLegend } from './UniverseLegend';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
 
 interface UniverseStageProps {
   dataset: AsehDataset;
-  scientistProfile: ScientistProfile;
-  funderProfile: FunderProfile;
-  weights: MatchWeights;
+  scientistProfile?: ScientistProfile;
+  funderProfile?: FunderProfile;
+  weights?: MatchWeights;
   localQuestions: ScientificQuestion[];
   livePublications: PublicationEntity[];
   pubLoading: boolean;
@@ -57,13 +68,15 @@ interface UniverseStageProps {
   onToggleLayer: (k: keyof UniverseLayers) => void;
   selectedEntity: SelectedEntity | null;
   onSelectEntity: (ent: SelectedEntity) => void;
-  onLaunchPerspective: (p: UserPerspective) => void;
-  mode: '2d' | '3d';
-  onChangeMode: (m: '2d' | '3d') => void;
+  savedSearches: string[];
+  onToggleSaveSearch: (query: string) => void;
+  runQueryCommand?: { seq: number; query: string } | null;
+  focusEntityCommand?: { seq: number; entity: SelectedEntity } | null;
+  mode: '2d' | '3d' | 'text';
+  onChangeMode: (m: '2d' | '3d' | 'text') => void;
   webglSupported: boolean;
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
-  isReturningFromNetwork?: boolean;
 }
 
 function getSelectedId(entity: SelectedEntity | null): string | null {
@@ -84,9 +97,9 @@ function getSelectedId(entity: SelectedEntity | null): string | null {
 
 export const UniverseStage: React.FC<UniverseStageProps> = ({
   dataset,
-  scientistProfile,
-  funderProfile,
-  weights,
+  scientistProfile = DEFAULT_SCIENTIST_PROFILE,
+  funderProfile = DEFAULT_FUNDER_PROFILE,
+  weights = DEFAULT_WEIGHTS,
   localQuestions,
   livePublications,
   pubLoading,
@@ -94,15 +107,16 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   onToggleLayer,
   selectedEntity,
   onSelectEntity,
-  onLaunchPerspective,
+  savedSearches,
+  onToggleSaveSearch,
+  runQueryCommand,
+  focusEntityCommand,
   mode,
   onChangeMode,
   webglSupported,
   reducedMotion,
   onToggleReducedMotion,
-  isReturningFromNetwork,
 }) => {
-  // Compute deterministic layout ONCE for both 2D and 3D modes (zero reload / refetch!)
   const layout = useMemo(() => buildUniverseLayout(dataset), [dataset]);
   const questionNodes = useMemo(
     () => buildQuestionPositions(localQuestions, layout.clusters),
@@ -180,43 +194,50 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     return out;
   }, [layers.matchmakingLinks, layout.opportunities, layout.projects, scientistProfile, funderProfile, weights]);
 
-  // Shared UI & filter state preserved seamlessly across 2D <-> 3D!
+  // Shared collapsible Legend state persisted across visits
   const [legendOpen, setLegendOpen] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.legendOpen);
       if (saved === 'true') return true;
       if (saved === 'false') return false;
     } catch {}
-    // Default to collapsed on mobile devices for unobstructed exploration
     return typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.legendOpen, String(legendOpen));
-    } catch {}
+    try { localStorage.setItem(STORAGE_KEYS.legendOpen, String(legendOpen)); } catch {}
   }, [legendOpen]);
 
-  const [dockOpen, setDockOpen] = useState(true);
+  // Natural Language Search State (persisted in-memory across all 3 views!)
+  const [nlDraft, setNlDraft] = useState('');
+  const [nlQuery, setNlQuery] = useState('');
+  const [nlOverrides, setNlOverrides] = useState<SearchFilterOverrides>({});
+  const [searchHideUnrelated, setSearchHideUnrelated] = useState(false);
+  const [searchBarOpen, setSearchBarOpen] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const nlResult = useMemo(
+    () => runUniverseNlSearch(nlQuery, layout, dataset, nlOverrides),
+    [nlQuery, layout, dataset, nlOverrides]
+  );
+
+  // Shared UI & filter state preserved seamlessly across 3D | 2D | Text View
+  const [dockOpen, setDockOpen] = useState(false);
   const [lod, setLod] = useState<'overview' | 'intermediate' | 'close'>('overview');
   const [filterDiscipline, setFilterDiscipline] = useState<DisciplineId | null>(null);
   const [hiddenDisciplines, setHiddenDisciplines] = useState<Set<DisciplineId>>(new Set());
   const [filterKind, setFilterKind] = useState<UniverseNodeKind | null>(null);
-  const [searchText, setSearchText] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
 
-  // Shared camera area-of-focus preserved across 2D <-> 3D switches
   const focusRef = useRef<SharedUniverseFocus>({ x: 0, y: 0, z: 0, dist: 158 });
   const [flyToCommand, setFlyToCommand] = useState<{ seq: number; pos: Vec3 } | null>(null);
   const [resetCommand, setResetCommand] = useState(0);
-  const [perspectiveCommand, setPerspectiveCommand] = useState<{ seq: number; perspective: UserPerspective } | null>(null);
   const [isTransitioningMode, setIsTransitioningMode] = useState(false);
   const seqRef = useRef(0);
+  const noopLaunch = useMemo(() => () => {}, []);
 
   const selectedEntityId = getSelectedId(selectedEntity);
 
-  // Smooth animated transition when toggling between 2D and 3D
-  const handleSwitchMode = (next: '2d' | '3d') => {
+  const handleSwitchMode = (next: '2d' | '3d' | 'text') => {
     if (next === mode) return;
     if (reducedMotion) {
       onChangeMode(next);
@@ -225,8 +246,51 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     setIsTransitioningMode(true);
     window.setTimeout(() => {
       onChangeMode(next);
-      window.setTimeout(() => setIsTransitioningMode(false), 180);
-    }, 140);
+      window.setTimeout(() => setIsTransitioningMode(false), 160);
+    }, 120);
+  };
+
+  const executeNlSearch = (raw: string) => {
+    const clean = raw.trim();
+    setNlDraft(clean);
+    setNlQuery(clean);
+    setNlOverrides({});
+    setShowSuggestions(false);
+    if (!clean) return;
+
+    // Auto-enable layers matching interpreted entity types so results are immediately visible!
+    const preview = runUniverseNlSearch(clean, layout, dataset);
+    if (preview) {
+      const kinds = preview.parsed.entityKinds;
+      if (kinds.includes('opportunity') && !layers.opportunities) onToggleLayer('opportunities');
+      if (kinds.includes('scientist') && !layers.scientists) onToggleLayer('scientists');
+      if (kinds.includes('institution') && !layers.institutions) onToggleLayer('institutions');
+      if (kinds.includes('funder') && !layers.funders) onToggleLayer('funders');
+      if (kinds.includes('project') && !layers.projects) onToggleLayer('projects');
+      if (preview.centroid) {
+        seqRef.current += 1;
+        setFlyToCommand({ seq: seqRef.current, pos: preview.centroid });
+      }
+    }
+  };
+
+  const clearAllSearchAndFilters = () => {
+    setNlDraft('');
+    setNlQuery('');
+    setNlOverrides({});
+    setFilterDiscipline(null);
+    setHiddenDisciplines(new Set());
+    setFilterKind(null);
+    setResetCommand((c) => c + 1);
+  };
+
+  const handleLocateInMode = (targetMode: '3d' | '2d', record: UniverseNodeRecord) => {
+    const useMode = targetMode === '3d' && !webglSupported ? '2d' : targetMode;
+    onSelectEntity(record.entity);
+    focusRef.current = { x: record.pos.x, y: record.pos.y, z: record.pos.z, dist: 56 };
+    seqRef.current += 1;
+    setFlyToCommand({ seq: seqRef.current, pos: record.pos });
+    handleSwitchMode(useMode);
   };
 
   const handleToggleHideDiscipline = (id: DisciplineId) => {
@@ -238,42 +302,56 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     });
   };
 
-  const handleClearAllFilters = () => {
-    setFilterDiscipline(null);
-    setHiddenDisciplines(new Set());
-    setFilterKind(null);
-  };
+  // Run external saved-search query when triggered from Saved view
+  const lastRunSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!runQueryCommand || runQueryCommand.seq === lastRunSeqRef.current) return;
+    lastRunSeqRef.current = runQueryCommand.seq;
+    setSearchBarOpen(true);
+    executeNlSearch(runQueryCommand.query);
+  });
 
-  const searchResults = useMemo(() => {
-    const q = searchText.trim().toLowerCase();
-    if (q.length < 2) return [];
-    const out: UniverseNodeRecord[] = [];
-    const pool = [
+  // Fly to a specific entity when triggered from EntityInspector
+  const lastFocusSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!focusEntityCommand || focusEntityCommand.seq === lastFocusSeqRef.current) return;
+    lastFocusSeqRef.current = focusEntityCommand.seq;
+    const id = getSelectedId(focusEntityCommand.entity);
+    if (!id) return;
+    const allNodes: UniverseNodeRecord[] = [
       ...layout.funders,
-      ...layout.opportunities,
       ...layout.projects,
       ...layout.scientists,
       ...layout.institutions,
+      ...layout.opportunities,
       ...questionNodes,
+      ...publicationNodes,
     ];
-    for (const r of pool) {
-      if (hiddenDisciplines.has(r.classification.primaryId)) continue;
-      if (r.searchText.includes(q)) {
-        out.push(r);
-        if (out.length >= 12) break;
-      }
-    }
-    return out;
-  }, [layout, questionNodes, searchText, hiddenDisciplines]);
+    const target = allNodes.find((n) => n.id === id);
+    if (!target) return;
+    if (target.kind === 'funder' && !layers.funders) onToggleLayer('funders');
+    if (target.kind === 'project' && !layers.projects) onToggleLayer('projects');
+    if (target.kind === 'scientist' && !layers.scientists) onToggleLayer('scientists');
+    if (target.kind === 'institution' && !layers.institutions) onToggleLayer('institutions');
+    if (target.kind === 'opportunity' && !layers.opportunities) onToggleLayer('opportunities');
+    if (target.kind === 'question' && !layers.questions) onToggleLayer('questions');
+    if (target.kind === 'publication' && !layers.publications) onToggleLayer('publications');
+    handleLocateInMode(mode === 'text' ? (webglSupported ? '3d' : '2d') : mode, target);
+  });
 
-  // Keyboard shortcuts (H = Controls, L = Legend, 2/3 = mode)
+  const isCurrentSearchSaved = nlQuery
+    ? savedSearches.some((q) => q.toLowerCase() === nlQuery.toLowerCase())
+    : false;
+
+  // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'h' || e.key === 'H') setDockOpen((o) => !o);
-      else if (e.key === 'l' || e.key === 'L') setLegendOpen((o) => !o);
+      if (e.key === 'l' || e.key === 'L') setLegendOpen((o) => !o);
+      else if (e.key === 'h' || e.key === 'H') setDockOpen((o) => !o);
+      else if (e.key === '1' && webglSupported) handleSwitchMode('3d');
       else if (e.key === '2') handleSwitchMode('2d');
-      else if (e.key === '3' && webglSupported) handleSwitchMode('3d');
+      else if (e.key === '3') handleSwitchMode('text');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -299,23 +377,23 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     return { visNodes, visEdges };
   }, [layers, layout, questionNodes.length, publicationNodes.length, matchmakingEdges.length]);
 
-  const entityButtons: Array<{ key: keyof UniverseLayers; kind: UniverseNodeKind; label: string; count: number }> = [
-    { key: 'funders', kind: 'funder', label: 'Funders', count: layout.nodeCountByKind.funder },
-    { key: 'projects', kind: 'project', label: 'Projects', count: layout.nodeCountByKind.project },
-    { key: 'scientists', kind: 'scientist', label: 'Scientists', count: layout.nodeCountByKind.scientist },
-    { key: 'institutions', kind: 'institution', label: 'Orgs', count: layout.nodeCountByKind.institution },
-    { key: 'opportunities', kind: 'opportunity', label: 'Open Calls', count: layout.nodeCountByKind.opportunity },
+  const entityButtons: Array<{ key: keyof UniverseLayers; kind: UniverseNodeKind; label: string }> = [
+    { key: 'funders', kind: 'funder', label: 'Funders' },
+    { key: 'projects', kind: 'project', label: 'Projects' },
+    { key: 'scientists', kind: 'scientist', label: 'Scientists' },
+    { key: 'institutions', kind: 'institution', label: 'Orgs' },
+    { key: 'opportunities', kind: 'opportunity', label: 'Open Calls' },
   ];
 
   return (
     <div className="relative w-full h-full min-h-[calc(100vh-56px)] bg-[#060A13] overflow-hidden select-none text-[#E7ECF2]">
-      {/* Active Viewport (smooth morph fade/scale between 2D and 3D) */}
+      {/* Active View Layer */}
       <div
         className={`absolute inset-0 transition-[opacity,transform] duration-200 ease-out ${
-          isTransitioningMode ? 'opacity-0 scale-[0.985]' : 'opacity-100 scale-100'
+          isTransitioningMode ? 'opacity-0 scale-[0.988]' : 'opacity-100 scale-100'
         }`}
       >
-        {mode === '3d' ? (
+        {mode === '3d' && (
           <ScientificUniverse
             layout={layout}
             questionNodes={questionNodes}
@@ -328,19 +406,21 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             filterDiscipline={filterDiscipline}
             hiddenDisciplines={hiddenDisciplines}
             filterKind={filterKind}
+            nlResult={nlResult}
+            searchHideUnrelated={searchHideUnrelated}
             selectedEntityId={selectedEntityId}
             initialFocus={focusRef.current}
             onFocusChange={(f) => { focusRef.current = f; }}
             flyToCommand={flyToCommand}
             resetCommand={resetCommand}
-            perspectiveCommand={perspectiveCommand}
+            perspectiveCommand={null}
             onSelectEntity={onSelectEntity}
-            onLaunchPerspective={onLaunchPerspective}
+            onLaunchPerspective={noopLaunch}
             onLodChange={setLod}
             reducedMotion={reducedMotion}
-            isReturningFromNetwork={isReturningFromNetwork}
           />
-        ) : (
+        )}
+        {mode === '2d' && (
           <UniverseFallback2D
             layout={layout}
             questionNodes={questionNodes}
@@ -350,6 +430,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             filterDiscipline={filterDiscipline}
             hiddenDisciplines={hiddenDisciplines}
             filterKind={filterKind}
+            nlResult={nlResult}
+            searchHideUnrelated={searchHideUnrelated}
             selectedEntityId={selectedEntityId}
             initialFocus={focusRef.current}
             onFocusChange={(f) => { focusRef.current = f; }}
@@ -359,59 +441,79 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             reducedMotion={reducedMotion}
           />
         )}
+        {mode === 'text' && (
+          <UniverseTextView
+            dataset={dataset}
+            layout={layout}
+            layers={layers}
+            filterDiscipline={filterDiscipline}
+            hiddenDisciplines={hiddenDisciplines}
+            filterKind={filterKind}
+            nlResult={nlResult}
+            selectedEntityId={selectedEntityId}
+            onSelectEntity={onSelectEntity}
+            onLocateInMode={handleLocateInMode}
+          />
+        )}
       </div>
 
       {/* Minimal Top-Left Observatory Header */}
-      <div className="pointer-events-none absolute top-4 left-4 sm:top-5 sm:left-6 max-w-[min(360px,62vw)] space-y-1 z-10">
-        <div className="font-serif text-xl sm:text-[26px] font-medium leading-tight tracking-tight text-[#F3F6FA]">
+      <div className="pointer-events-none absolute top-3.5 left-4 sm:top-4 sm:left-6 max-w-[min(360px,54vw)] z-20">
+        <div className="font-serif text-lg sm:text-[24px] font-medium leading-tight tracking-tight text-[#F3F6FA]">
           The Scientific Universe
         </div>
-        <div className="font-mono text-[10px] sm:text-[10.5px] tabular-nums text-[#8EA2BF] leading-relaxed">
-          {counts.visNodes.toLocaleString('en-US')} nodes · {counts.visEdges.toLocaleString('en-US')} links · {mode === '3d' ? `3D (${lod})` : '2D plane'}
+        <div className="font-mono text-[9.5px] sm:text-[10px] tabular-nums text-[#8EA2BF]">
+          {nlResult
+            ? `${nlResult.matchCount.toLocaleString('en-US')} matches · ${nlResult.contextCount.toLocaleString('en-US')} contextual`
+            : `${counts.visNodes.toLocaleString('en-US')} nodes · ${counts.visEdges.toLocaleString('en-US')} links`}
+          {mode === '3d' ? ` · 3D (${lod})` : mode === '2d' ? ' · 2D' : ' · Text'}
         </div>
       </div>
 
-      {/* Top-Right Compact HUD: Clearly Visible 2D | 3D Toggle + Collapsible Legend */}
-      <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-1.5">
-        <div className="flex items-center gap-1.5">
-          {/* Prominent compact 2D | 3D toggle */}
-          <div
-            role="group"
-            aria-label="Visualization mode"
-            className="inline-flex items-center p-0.5 rounded-md bg-[#09101E] border border-[#29384F] shadow-lg"
+      {/* Top-Right Compact HUD: 3D Universe | 2D Universe | Text View + Collapsible Legend */}
+      <div className="absolute top-3.5 right-4 z-20 flex flex-col items-end gap-1.5">
+        <div
+          role="group"
+          aria-label="Universe visualization mode"
+          className="inline-flex items-center p-0.5 rounded-md bg-[#09101E] border border-[#29384F] shadow-lg"
+        >
+          <button
+            type="button"
+            disabled={!webglSupported}
+            onClick={() => handleSwitchMode('3d')}
+            aria-pressed={mode === '3d'}
+            className={`px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-mono font-medium rounded whitespace-nowrap transition-colors ${
+              mode === '3d'
+                ? 'bg-[#E7ECF2] text-[#09101E]'
+                : webglSupported
+                  ? 'text-[#8EA2BF] hover:text-white'
+                  : 'text-[#475569] cursor-not-allowed'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => handleSwitchMode('2d')}
-              aria-pressed={mode === '2d'}
-              className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] ${
-                mode === '2d'
-                  ? 'bg-[#E7ECF2] text-[#09101E]'
-                  : 'text-[#8EA2BF] hover:text-white'
-              }`}
-            >
-              2D
-            </button>
-            <button
-              type="button"
-              disabled={!webglSupported}
-              onClick={() => handleSwitchMode('3d')}
-              aria-pressed={mode === '3d'}
-              title={webglSupported ? 'Switch to 3D Scientific Universe' : 'WebGL is unavailable on this device'}
-              className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] ${
-                mode === '3d'
-                  ? 'bg-[#E7ECF2] text-[#09101E]'
-                  : webglSupported
-                    ? 'text-[#8EA2BF] hover:text-white'
-                    : 'text-[#475569] cursor-not-allowed'
-              }`}
-            >
-              3D
-            </button>
-          </div>
+            3D <span className="hidden sm:inline">Universe</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchMode('2d')}
+            aria-pressed={mode === '2d'}
+            className={`px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-mono font-medium rounded whitespace-nowrap transition-colors ${
+              mode === '2d' ? 'bg-[#E7ECF2] text-[#09101E]' : 'text-[#8EA2BF] hover:text-white'
+            }`}
+          >
+            2D <span className="hidden sm:inline">Universe</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSwitchMode('text')}
+            aria-pressed={mode === 'text'}
+            className={`px-2 sm:px-2.5 py-1 text-[10.5px] sm:text-[11px] font-mono font-medium rounded whitespace-nowrap transition-colors ${
+              mode === 'text' ? 'bg-[#E7ECF2] text-[#09101E]' : 'text-[#8EA2BF] hover:text-white'
+            }`}
+          >
+            Text <span className="hidden sm:inline">View</span>
+          </button>
         </div>
 
-        {/* Shared Collapsible Interactive Legend */}
         <UniverseLegend
           open={legendOpen}
           onToggleOpen={() => setLegendOpen((o) => !o)}
@@ -424,229 +526,294 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
           onToggleHideDiscipline={handleToggleHideDiscipline}
           filterKind={filterKind}
           onSelectFilterKind={setFilterKind}
-          onClearAllFilters={handleClearAllFilters}
+          onClearAllFilters={() => {
+            setFilterDiscipline(null);
+            setHiddenDisciplines(new Set());
+            setFilterKind(null);
+          }}
           disciplineCounts={layout.disciplineCounts}
           classificationStats={layout.classificationStats}
         />
       </div>
 
-      {/* Universal Search Popover */}
-      {searchOpen && (
-        <div className="absolute bottom-36 left-1/2 -translate-x-1/2 w-[min(460px,92vw)] rounded-lg bg-[#0A111F] border border-[#243248] p-3 z-20 shadow-2xl">
-          <div className="flex items-center gap-2 border-b border-[#1E2A3D] pb-2">
-            <Search className="w-3.5 h-3.5 text-[#7E96B8]" />
+      {/* Persistent Collapsible Bottom Natural Language Search + Layer Controls */}
+      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center pb-2.5 sm:pb-3 pointer-events-none">
+        {/* Suggested Queries Popover */}
+        {showSuggestions && searchBarOpen && (
+          <div className="pointer-events-auto mb-1.5 w-full rounded-lg bg-[#09101E] border border-[#243248] p-2.5 shadow-2xl space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#7A8EA8]">
+              <span>Example Natural Language Queries (Runs locally · $0)</span>
+              <button type="button" onClick={() => setShowSuggestions(false)} className="hover:text-white">
+                Close
+              </button>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-1">
+              {SUGGESTED_NL_QUERIES.map((sq) => (
+                <button
+                  key={sq}
+                  type="button"
+                  onClick={() => executeNlSearch(sq)}
+                  className="text-left text-[11px] px-2.5 py-1.5 rounded bg-[#0E182B] hover:bg-[#172842] text-[#CBD5E1] hover:text-white border border-[#1B2840] transition-colors leading-snug"
+                >
+                  {sq}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Active Search Summary & Interpreted Filter Chips */}
+        {nlResult && (
+          <div className="pointer-events-auto mb-1.5 w-full rounded-md bg-[#09101E]/96 border border-[#2A3F5F] px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] shadow-xl">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className="font-mono text-[#86EFAC] font-medium tabular-nums">
+                {nlResult.matchCount.toLocaleString('en-US')} match{nlResult.matchCount === 1 ? '' : 'es'}
+              </span>
+              {nlResult.contextCount > 0 && (
+                <span className="font-mono text-[#7A8EA8] tabular-nums">
+                  · {nlResult.contextCount} contextual
+                </span>
+              )}
+              {nlResult.parsed.entityKinds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, entityKinds: [] }))}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142238] border border-[#2F4668] text-[#CBD5E1] hover:text-white"
+                  title="Remove entity filter"
+                >
+                  Type: {nlResult.parsed.entityKinds.join(', ')} <X className="w-2.5 h-2.5" />
+                </button>
+              )}
+              {nlResult.parsed.geoLabel && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, geoLabel: null }))}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142238] border border-[#2F4668] text-[#CBD5E1] hover:text-white"
+                  title="Remove region filter"
+                >
+                  Region: {nlResult.parsed.geoLabel} <X className="w-2.5 h-2.5" />
+                </button>
+              )}
+              {nlResult.parsed.minAmount !== null && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, minAmount: null }))}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142238] border border-[#2F4668] text-[#CBD5E1] hover:text-white"
+                  title="Remove funding threshold"
+                >
+                  ≥ {nlResult.parsed.currencyHint || '$'}{nlResult.parsed.minAmount.toLocaleString('en-US')} <X className="w-2.5 h-2.5" />
+                </button>
+              )}
+              {nlResult.parsed.maxDeadlineDays !== null && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, maxDeadlineDays: null }))}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#142238] border border-[#2F4668] text-[#CBD5E1] hover:text-white"
+                  title="Remove deadline filter"
+                >
+                  ≤ {nlResult.parsed.maxDeadlineDays}d <X className="w-2.5 h-2.5" />
+                </button>
+              )}
+              {nlResult.parsed.careerStages.includes('early_career') && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, requireEarlyCareer: false }))}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2A2210] border border-[#6E561B] text-[#FCD34D]"
+                  title="Eligibility requires verification"
+                >
+                  Early-career (verify) <X className="w-2.5 h-2.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {nlQuery && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSaveSearch(nlQuery)}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono text-[10px] transition-colors ${
+                    isCurrentSearchSaved
+                      ? 'border-[#D4AF37] bg-[#241E0D] text-[#F5D061]'
+                      : 'border-[#29384F] text-[#CBD5E1] hover:bg-[#162236]'
+                  }`}
+                >
+                  <Bookmark className="w-2.5 h-2.5" />
+                  {isCurrentSearchSaved ? 'Saved' : 'Save'}
+                </button>
+              )}
+              {mode !== 'text' && (
+                <button
+                  type="button"
+                  onClick={() => setSearchHideUnrelated((v) => !v)}
+                  className="px-2 py-0.5 rounded border border-[#29384F] font-mono text-[10px] text-[#CBD5E1] hover:bg-[#162236]"
+                >
+                  {searchHideUnrelated ? 'Show dimmed' : 'Hide unrelated'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearAllSearchAndFilters}
+                className="px-2 py-0.5 rounded border border-[#3B5275] font-mono text-[10px] text-white hover:bg-[#1A2D4A]"
+              >
+                Reset Universe
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Small Toggle Tab row: Search toggle + Controls toggle */}
+        <div className="pointer-events-auto flex items-center gap-1.5 mb-1">
+          <button
+            type="button"
+            onClick={() => setSearchBarOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
+          >
+            <Search className="w-2.5 h-2.5" />
+            {searchBarOpen ? 'Hide Search' : 'Search Universe'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDockOpen((o) => !o)}
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-t bg-[#0B1220] border border-b-0 border-[#243248] text-[10px] font-mono text-[#9BB0CB] hover:text-white"
+          >
+            {dockOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            {dockOpen ? 'Hide Controls' : 'Controls & Layers'}
+          </button>
+        </div>
+
+        {/* Main Natural Language Search Bar */}
+        {searchBarOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeNlSearch(nlDraft);
+            }}
+            className="pointer-events-auto w-full rounded-lg bg-[#0A111E] border border-[#2C3F5E] px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center gap-2 shadow-2xl"
+          >
+            <Search className="w-4 h-4 text-[#7E96B8] shrink-0" />
             <input
-              autoFocus
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Find any funder, project, scientist, org, or call…"
-              className="flex-1 bg-transparent text-xs text-white outline-none placeholder:text-[#5F7390]"
+              value={nlDraft}
+              onChange={(e) => setNlDraft(e.target.value)}
+              placeholder="Explore the scientific universe — describe what you are looking for…"
+              aria-label="Natural language search across the scientific universe"
+              className="flex-1 min-w-0 bg-transparent text-xs sm:text-[13px] text-[#F1F5F9] outline-none placeholder:text-[#647896]"
             />
             <button
               type="button"
-              onClick={() => setSearchOpen(false)}
-              className="text-[11px] font-mono text-[#7E96B8] hover:text-white"
+              onClick={() => setShowSuggestions((s) => !s)}
+              title="Suggested queries"
+              aria-label="Toggle suggested queries"
+              className={`p-1.5 rounded hover:bg-[#162236] transition-colors shrink-0 ${
+                showSuggestions ? 'text-[#F5C84C]' : 'text-[#7E96B8]'
+              }`}
             >
-              Close
+              <Lightbulb className="w-3.5 h-3.5" />
             </button>
-          </div>
-          <div className="max-h-56 overflow-y-auto commons-scroll mt-1.5 divide-y divide-[#182233]">
-            {searchText.trim().length < 2 ? (
-              <div className="py-3 text-[11px] text-[#6B809E] font-mono">
-                Type 2+ characters to jump directly to any loaded entity (preserved across 2D & 3D).
-              </div>
-            ) : searchResults.length === 0 ? (
-              <div className="py-3 text-[11px] text-[#6B809E]">No matching records found.</div>
-            ) : (
-              searchResults.map((r) => (
-                <button
-                  key={`${r.kind}:${r.id}`}
-                  type="button"
-                  onClick={() => {
-                    seqRef.current += 1;
-                    setFlyToCommand({ seq: seqRef.current, pos: r.pos });
-                    onSelectEntity(r.entity);
-                    setSearchOpen(false);
-                  }}
-                  className="w-full py-2 text-left hover:bg-[#142034] px-2 rounded transition-colors flex items-center gap-2.5"
-                >
-                  <EntityShapeGlyph kind={r.kind} color={r.classification.primaryColor} size={14} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium text-[#E7ECF2] truncate">{r.label}</div>
-                    <div className="font-mono text-[10px] text-[#7E96B8] truncate">
-                      {r.kind} · {r.subtitle}
-                    </div>
-                  </div>
-                </button>
-              ))
+            {(nlDraft || nlQuery) && (
+              <button
+                type="button"
+                onClick={clearAllSearchAndFilters}
+                aria-label="Clear search"
+                className="p-1.5 rounded text-[#7E96B8] hover:text-white hover:bg-[#162236] shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             )}
-          </div>
-        </div>
-      )}
+            <button
+              type="submit"
+              className="px-3 py-1.5 rounded-md bg-[#10B981] hover:bg-[#059669] text-[#042318] text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              Search
+            </button>
+          </form>
+        )}
 
-      {/* Shared Collapsible Bottom Control Dock */}
-      <div
-        className={`absolute left-1/2 -translate-x-1/2 bottom-0 z-20 flex flex-col items-center transition-transform duration-200 max-w-[min(1040px,96vw)] w-full ${
-          dockOpen ? 'translate-y-0 pb-3 sm:pb-4' : 'translate-y-[calc(100%-32px)]'
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => setDockOpen((o) => !o)}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-t-md bg-[#0B1220] border border-b-0 border-[#243248] text-[10.5px] font-mono text-[#9BB0CB] hover:text-white"
-        >
-          {dockOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
-          {dockOpen ? 'Hide Controls' : 'Show Controls'}
-        </button>
-
-        <div className="w-full rounded-lg bg-[#0A111E]/95 border border-[#243248] px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col gap-2 shadow-2xl">
-          {/* Row 1: Perspectives + Utility Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  if (mode === '3d' && !reducedMotion) {
-                    seqRef.current += 1;
-                    setPerspectiveCommand({ seq: seqRef.current, perspective: 'scientist' });
-                  } else {
-                    onLaunchPerspective('scientist');
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#10B981] hover:bg-[#059669] text-[#042318] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                <Compass className="w-3.5 h-3.5" /> For Scientists
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (mode === '3d' && !reducedMotion) {
-                    seqRef.current += 1;
-                    setPerspectiveCommand({ seq: seqRef.current, perspective: 'funder' });
-                  } else {
-                    onLaunchPerspective('funder');
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#D4AF37] hover:bg-[#C09B28] text-[#1A1303] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                <Landmark className="w-3.5 h-3.5" /> For Funders
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSearchOpen((s) => !s)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-[#29384F] text-[#C3D1E3] hover:bg-[#162236] whitespace-nowrap"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Search</span>
-                {searchText.trim().length >= 2 && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setResetCommand((c) => c + 1)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-[#29384F] text-[#C3D1E3] hover:bg-[#162236] whitespace-nowrap"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span className="hidden sm:inline">Reset</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleReducedMotion}
-                className={`px-2 py-1.5 text-[10.5px] font-mono rounded-md border whitespace-nowrap ${
-                  reducedMotion
-                    ? 'border-[#67E8F9] text-[#67E8F9]'
-                    : 'border-[#29384F] text-[#8EA2BF] hover:text-white'
-                }`}
-              >
-                {reducedMotion ? 'Motion: Off' : 'Motion: On'}
-              </button>
-            </div>
-          </div>
-
-          {/* Row 2: Independent Layer Toggles */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#1B2639]">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#6F84A3] mr-0.5 hidden sm:inline">
-              Entities
-            </span>
-            {entityButtons.map((b) => {
-              const active = layers[b.key];
-              return (
+        {/* Collapsible Layer & Display Controls Dock */}
+        {dockOpen && (
+          <div className="pointer-events-auto mt-1.5 w-full rounded-lg bg-[#0A111E]/96 border border-[#243248] px-3 py-2 flex flex-col gap-2 shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[10.5px] font-mono uppercase tracking-wider text-[#8EA2BF]">
+                Entity &amp; Link Layers
+              </div>
+              <div className="flex items-center gap-1.5">
                 <button
-                  key={b.key}
                   type="button"
-                  onClick={() => onToggleLayer(b.key)}
-                  aria-pressed={active}
-                  className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-[#17243A] border-[#3B5275] text-[#F1F5F9]'
-                      : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1] hover:border-[#2E405C]'
+                  onClick={clearAllSearchAndFilters}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] rounded border border-[#29384F] text-[#CBD5E1] hover:bg-[#162236]"
+                >
+                  <RotateCcw className="w-3 h-3" /> Reset Universe
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleReducedMotion}
+                  className={`px-2 py-1 text-[10.5px] font-mono rounded border ${
+                    reducedMotion ? 'border-[#67E8F9] text-[#67E8F9]' : 'border-[#29384F] text-[#8EA2BF]'
                   }`}
                 >
-                  <EntityShapeGlyph kind={b.kind} color={active ? '#E2E8F0' : '#64748B'} size={12} />
-                  <span>{b.label}</span>
+                  {reducedMotion ? 'Motion: Off' : 'Motion: On'}
                 </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => onToggleLayer('publications')}
-              aria-pressed={layers.publications}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
-                layers.publications
-                  ? 'bg-[#17243A] border-[#3B5275] text-[#F1F5F9]'
-                  : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
-              }`}
-            >
-              <EntityShapeGlyph kind="publication" size={11} />
-              {pubLoading ? 'Loading…' : 'Papers'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleLayer('questions')}
-              aria-pressed={layers.questions}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
-                layers.questions
-                  ? 'bg-[#17243A] border-[#3B5275] text-[#F1F5F9]'
-                  : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
-              }`}
-            >
-              <EntityShapeGlyph kind="question" size={11} />
-              Questions
-            </button>
+              </div>
+            </div>
 
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#6F84A3] ml-1 mr-0.5 hidden sm:inline">
-              Links
-            </span>
-            <button
-              type="button"
-              onClick={() => onToggleLayer('observedLinks')}
-              aria-pressed={layers.observedLinks}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
-                layers.observedLinks
-                  ? 'bg-[#17243A] border-[#3B5275] text-[#F1F5F9]'
-                  : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
-              }`}
-            >
-              <span className="w-3 h-[2px] bg-[#94A3B8] inline-block" /> Observed
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleLayer('matchmakingLinks')}
-              aria-pressed={layers.matchmakingLinks}
-              className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border whitespace-nowrap ${
-                layers.matchmakingLinks
-                  ? 'bg-[#122D24] border-[#10B981]/60 text-[#86EFAC]'
-                  : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
-              }`}
-            >
-              <span className="w-3 border-t-2 border-dashed border-[#22C55E] inline-block" /> Matches
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[#1B2639]">
+              {entityButtons.map((b) => {
+                const active = layers[b.key];
+                return (
+                  <button
+                    key={b.key}
+                    type="button"
+                    onClick={() => onToggleLayer(b.key)}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[10.5px] font-medium rounded border ${
+                      active
+                        ? 'bg-[#17243A] border-[#3B5275] text-white'
+                        : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
+                    }`}
+                  >
+                    <EntityShapeGlyph kind={b.kind} color={active ? '#E2E8F0' : '#64748B'} size={11} />
+                    {b.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => onToggleLayer('publications')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border ${
+                  layers.publications ? 'bg-[#17243A] border-[#3B5275] text-white' : 'border-[#1E2B3E] text-[#788EA9]'
+                }`}
+              >
+                {pubLoading ? 'Loading…' : 'Papers'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLayer('questions')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border ${
+                  layers.questions ? 'bg-[#17243A] border-[#3B5275] text-white' : 'border-[#1E2B3E] text-[#788EA9]'
+                }`}
+              >
+                Questions
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLayer('observedLinks')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border ${
+                  layers.observedLinks ? 'bg-[#17243A] border-[#3B5275] text-white' : 'border-[#1E2B3E] text-[#788EA9]'
+                }`}
+              >
+                Observed links
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLayer('matchmakingLinks')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] rounded border ${
+                  layers.matchmakingLinks ? 'bg-[#122D24] border-[#10B981]/60 text-[#86EFAC]' : 'border-[#1E2B3E] text-[#788EA9]'
+                }`}
+              >
+                Potential matches
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -247,7 +247,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] text-[#141C24] dark:text-[#E7ECF2] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B] whitespace-nowrap shrink-0"
           >
             <GitFork className="w-3.5 h-3.5" />
-            Explore graph
+            Locate in Universe
           </button>
         )}
       </div>
@@ -419,7 +419,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                     onClick={() => onExploreEgo({ kind: 'funder', item: entity.funder! })}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]"
                   >
-                    <GitFork className="w-3.5 h-3.5" /> Explore org network
+                    <GitFork className="w-3.5 h-3.5" /> Locate in Universe
                   </button>
                 )}
               </div>

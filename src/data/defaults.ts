@@ -131,6 +131,7 @@ export const STORAGE_KEYS = {
   onboarded: 'asc-onboarded-v2',
   universeMode: 'asc-universe-mode-v1',
   legendOpen: 'asc-legend-open-v1',
+  savedSearches: 'asc-saved-searches-v1',
 };
 
 export function loadFromStorage<T>(key: string, fallback: T): T {

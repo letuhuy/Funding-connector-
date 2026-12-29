@@ -29,6 +29,7 @@ import {
   matchFunderToProject,
   matchScientistToOpportunity,
 } from '../data/matchingEngine';
+import type { NlSearchResult } from '../data/nlSearchEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
 
 export interface UniverseLayers {
@@ -71,6 +72,8 @@ interface ScientificUniverseProps {
   filterDiscipline: DisciplineId | null;
   hiddenDisciplines: Set<DisciplineId>;
   filterKind: UniverseNodeKind | null;
+  nlResult: NlSearchResult | null;
+  searchHideUnrelated: boolean;
   selectedEntityId: string | null;
   initialFocus: SharedUniverseFocus;
   onFocusChange: (focus: SharedUniverseFocus) => void;
@@ -143,6 +146,8 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   filterDiscipline,
   hiddenDisciplines,
   filterKind,
+  nlResult,
+  searchHideUnrelated,
   selectedEntityId,
   initialFocus,
   onFocusChange,
@@ -184,7 +189,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     requestRender: () => void;
     updateQuestions: (qs: UniverseNodeRecord[]) => void;
     updatePublications: (pubs: UniverseNodeRecord[]) => void;
-    applyFilters: (disc: DisciplineId | null, hidden: Set<DisciplineId>, kind: UniverseNodeKind | null) => void;
+    applyFilters: (disc: DisciplineId | null, hidden: Set<DisciplineId>, kind: UniverseNodeKind | null, nl: NlSearchResult | null, hideUnrelated: boolean) => void;
     updateMatchLines: (edges: MatchmakingEdge[]) => void;
     updateSelectionRing: (rec: UniverseNodeRecord | null) => void;
   } | null>(null);
@@ -205,6 +210,10 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   hiddenDiscRef.current = hiddenDisciplines;
   const filterKindRef = useRef(filterKind);
   filterKindRef.current = filterKind;
+  const nlRef = useRef(nlResult);
+  nlRef.current = nlResult;
+  const hideUnrelatedRef = useRef(searchHideUnrelated);
+  hideUnrelatedRef.current = searchHideUnrelated;
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
   const sciProfileRef = useRef(scientistProfile);
@@ -602,12 +611,25 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       });
     };
 
-    const applyFilters = (disc: DisciplineId | null, hidden: Set<DisciplineId>, kind: UniverseNodeKind | null) => {
-      const isHidden = (rec: UniverseNodeRecord) => hidden.has(rec.classification.primaryId);
+    const applyFilters = (
+      disc: DisciplineId | null,
+      hidden: Set<DisciplineId>,
+      kind: UniverseNodeKind | null,
+      nl: NlSearchResult | null,
+      hideUnrelated: boolean
+    ) => {
+      const ctxTint = new THREE.Color(0x3a4d68);
+      const isHidden = (rec: UniverseNodeRecord) => {
+        if (hidden.has(rec.classification.primaryId)) return true;
+        if (nl && hideUnrelated && !nl.directMatchIds.has(rec.id) && !nl.contextualIds.has(rec.id)) return true;
+        return false;
+      };
+      const isDirect = (rec: UniverseNodeRecord) => !nl || nl.directMatchIds.has(rec.id);
+      const isContextual = (rec: UniverseNodeRecord) => !!nl && !nl.directMatchIds.has(rec.id) && nl.contextualIds.has(rec.id);
       const isHighlighted = (rec: UniverseNodeRecord) => {
         const kindOk = !kind || rec.kind === kind;
         const discOk = !disc || rec.classification.primaryId === disc || rec.classification.mix.some((m) => m.id === disc && m.weight >= 0.16);
-        return kindOk && discOk;
+        return kindOk && discOk && isDirect(rec);
       };
 
       const paintAndHide = (
@@ -619,12 +641,15 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       ) => {
         records.forEach((r, i) => {
           const hide = isHidden(r);
+          const directHi = !hide && isHighlighted(r);
+          const ctxHi = !hide && isContextual(r);
+          const boost = nl && directHi ? 1.24 : 1;
           _tmpPos.set(r.pos.x, r.pos.y, r.pos.z);
           _tmpQuat.setFromEuler(new THREE.Euler(0, i * yawStep, 0));
-          _tmpScale.setScalar(hide ? 0 : r.size * scaleMult);
+          _tmpScale.setScalar(hide ? 0 : r.size * scaleMult * boost);
           _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
           mesh.setMatrixAt(i, _tmpMat4);
-          mesh.setColorAt(i, !hide && isHighlighted(r) ? baseColors[i] : _dimSlate);
+          mesh.setColorAt(i, directHi ? baseColors[i] : ctxHi ? ctxTint : _dimSlate);
         });
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -639,13 +664,14 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
 
       haloMats.forEach((mat, id) => {
         if (hidden.has(id)) mat.opacity = 0;
+        else if (nl) mat.opacity = 0.04;
         else if (!disc) mat.opacity = id === 'unclassified' ? 0.06 : 0.11;
         else mat.opacity = id === disc ? 0.34 : 0.025;
       });
 
       let vc = 0;
       for (const seg of multiBaseColArr) {
-        const show = !hidden.has(seg.disc) && (!disc || seg.disc === disc) && (!kind || seg.parentKind === kind);
+        const show = !hidden.has(seg.disc) && (!disc || seg.disc === disc) && (!kind || seg.parentKind === kind) && !nl;
         const col = show ? seg.color : _dimSlate;
         for (let s = 0; s < SEG_STEPS * 2; s++) {
           multiColorAttr.setXYZ(vc++, col.r, col.g, col.b);
@@ -986,12 +1012,12 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
         targetCamPos = new THREE.Vector3(0, 62, 158);
         targetLookAt = new THREE.Vector3(0, 0, 0);
         beaconGroup.visible = false;
-        applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current);
+        applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current, nlRef.current, hideUnrelatedRef.current);
         requestRender();
       },
       requestRender,
-      applyFilters: (disc, hidden, kind) => {
-        applyFilters(disc, hidden, kind);
+      applyFilters: (disc, hidden, kind, nl, hideUnrelated) => {
+        applyFilters(disc, hidden, kind, nl, hideUnrelated);
         requestRender();
       },
       updateMatchLines: (edges) => {
@@ -1065,7 +1091,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     // Hydrate initial shared state cleanly
     rebuildGroup(questionGroup, questionNodes, false);
     rebuildGroup(pubGroup, publicationNodes, true);
-    applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current);
+    applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current, nlRef.current, hideUnrelatedRef.current);
     updateMatchLines(matchmakingEdges);
     if (selectedEntityId) updateSelectionRing(nodeById.get(selectedEntityId) || null);
     requestRender();
@@ -1092,7 +1118,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
 
   // Sync shared React state without resetting camera or losing selection
   useEffect(() => { sceneApiRef.current?.requestRender(); }, [layers]);
-  useEffect(() => { sceneApiRef.current?.applyFilters(filterDiscipline, hiddenDisciplines, filterKind); }, [filterDiscipline, hiddenDisciplines, filterKind]);
+  useEffect(() => { sceneApiRef.current?.applyFilters(filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated); }, [filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated]);
   useEffect(() => { sceneApiRef.current?.updateMatchLines(matchmakingEdges); }, [matchmakingEdges]);
   useEffect(() => { sceneApiRef.current?.updateQuestions(questionNodes); }, [questionNodes]);
   useEffect(() => { sceneApiRef.current?.updatePublications(publicationNodes); }, [publicationNodes]);

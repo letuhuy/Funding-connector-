@@ -12,6 +12,7 @@ import type {
   SharedUniverseFocus,
   UniverseLayers,
 } from './ScientificUniverse';
+import type { NlSearchResult } from '../data/nlSearchEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
 
 interface UniverseFallback2DProps {
@@ -23,6 +24,8 @@ interface UniverseFallback2DProps {
   filterDiscipline: DisciplineId | null;
   hiddenDisciplines: Set<DisciplineId>;
   filterKind: UniverseNodeKind | null;
+  nlResult: NlSearchResult | null;
+  searchHideUnrelated: boolean;
   selectedEntityId: string | null;
   initialFocus: SharedUniverseFocus;
   onFocusChange: (focus: SharedUniverseFocus) => void;
@@ -87,6 +90,8 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
   filterDiscipline,
   hiddenDisciplines,
   filterKind,
+  nlResult,
+  searchHideUnrelated,
   selectedEntityId,
   initialFocus,
   onFocusChange,
@@ -225,12 +230,17 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
         sy: h / 2 + (p.z * 1.18 + p.y * 0.14 - cam.y) * cam.zoom,
       });
 
-      const isHidden = (n: UniverseNodeRecord) => hiddenDisciplines.has(n.classification.primaryId);
+      const isHidden = (n: UniverseNodeRecord) => {
+        if (hiddenDisciplines.has(n.classification.primaryId)) return true;
+        if (nlResult && searchHideUnrelated && !nlResult.directMatchIds.has(n.id) && !nlResult.contextualIds.has(n.id)) return true;
+        return false;
+      };
       const isHighlighted = (n: UniverseNodeRecord) => {
         if (filterKind && n.kind !== filterKind) return false;
         if (filterDiscipline && n.classification.primaryId !== filterDiscipline && !n.classification.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16)) {
           return false;
         }
+        if (nlResult && !nlResult.directMatchIds.has(n.id)) return false;
         return true;
       };
 
@@ -440,7 +450,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
     const ro = new ResizeObserver(draw);
     ro.observe(container);
     return () => ro.disconnect();
-  }, [cam, layers, layout, relaxedPos, questionNodes, publicationNodes, matchmakingEdges, filterDiscipline, hiddenDisciplines, filterKind, selectedEntityId]);
+  }, [cam, layers, layout, relaxedPos, questionNodes, publicationNodes, matchmakingEdges, filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated, selectedEntityId]);
 
   const pickAt = (clientX: number, clientY: number): UniverseNodeRecord | null => {
     const canvas = canvasRef.current;

@@ -8,7 +8,7 @@ import { EntityShapeGlyph } from './EntityShapeGlyph';
 interface UniverseLegendProps {
   open: boolean;
   onToggleOpen: () => void;
-  mode: '2d' | '3d';
+  mode: '2d' | '3d' | 'text';
   layers: UniverseLayers;
   onToggleLayer: (k: keyof UniverseLayers) => void;
   filterDiscipline: DisciplineId | null;
