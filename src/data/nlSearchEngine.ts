@@ -87,7 +87,18 @@ const CONCEPT_CLUSTERS: Record<string, string[]> = {
   climate: ['climate', 'adaptation', 'resilience', 'warming', 'carbon', 'emission', 'weather', 'coastal', 'drought', 'flood'],
   adaptation: ['adaptation', 'resilience', 'mitigation', 'adaptive', 'coastal', 'vulnerability'],
   chemistry: ['chemistry', 'chemical', 'molecular', 'biochem', 'catalyst', 'synthesis', 'organic', 'polymer', 'reaction'],
-  biology: ['biology', 'biological', 'cell', 'genomic', 'gene', 'molecular', 'protein', 'microb', 'life', 'organism'],
+  // Broad life-science discovery, with reasonably specific terms instead of
+  // substrings like "gene" (general/generation) or "life" (lifetime).
+  biology: ['biology', 'biological', 'cell biology', 'cellular biology', 'cellular mechanism', 'genomic', 'genome', 'genetic', 'gene expression', 'gene regulation', 'protein', 'microbiolog', 'microbial', 'organism', 'biochem', 'molecular biology', 'zoolog', 'botan', 'plant science', 'animal science', 'wildlife', 'ecolog', 'biodivers', 'evolutionary biology', 'neuroscience', 'immunolog', 'virolog', 'physiolog', 'life sciences', 'developmental biology', 'bioinformatics'],
+  zoology: ['zoolog', 'animal biology', 'animal behavior', 'animal behaviour', 'animal physiology', 'animal ecology', 'wildlife', 'vertebrate', 'invertebrate', 'mammal', 'ornitholog', 'entomolog', 'primatolog', 'animal diversity'],
+  ecology: ['ecolog', 'ecosystem', 'biodivers', 'species richness', 'population dynamics', 'habitat', 'conservation biology', 'food web', 'community ecology', 'wildlife'],
+  microbiology: ['microbiolog', 'microbial', 'microbiome', 'bacteriolog', 'bacteria', 'microorganism', 'fungal', 'mycolog', 'virolog', 'microbial ecology'],
+  botany: ['botan', 'plant biology', 'plant science', 'plant physiology', 'plant genetics', 'plant ecology', 'photosynthesis', 'plant development', 'plant pathology', 'plant diversity', 'floral'],
+  genetics: ['genetic', 'genome', 'genomic', 'gene expression', 'gene regulation', 'heredity', 'genotype', 'chromosome', 'genetic variation', 'epigenet'],
+  immunology: ['immunolog', 'immune response', 'immune system', 'immune cell', 'antibody', 'lymphocyte', 'immunotherap'],
+  virology: ['virolog', 'virus', 'viral infection', 'viral replication', 'viral genome', 'retrovirus'],
+  biochemistry: ['biochem', 'protein structure', 'enzyme', 'metabolic pathway', 'molecular biology', 'protein function'],
+  paleontology: ['paleontolog', 'fossil', 'paleoecolog', 'paleobiolog', 'extinct species', 'fossil record', 'paleontological'],
   scoliosis: ['scoliosis', 'spine', 'spinal', 'vertebra', 'orthop', 'musculoskeletal', 'curvature', 'idiopathic'],
   idiopathic: ['idiopathic', 'etiology', 'pathogenesis', 'genetic', 'developmental', 'spine', 'scoliosis'],
   unconventional: ['unconventional', 'high-risk', 'novel', 'exploratory', 'breakthrough', 'frontier', 'transformative', 'speculative', 'interdisciplinary', 'basic'],
@@ -120,14 +131,25 @@ function normalizeTopicText(value: string): string {
   let normalized = value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/arch(?:ae|e|ea)ol[a-z]*/g, 'archaeol')
     .replace(/palaeo/g, 'paleo')
-    .replace(/([a-z]{3,}olog)(?:ies|y|ical|ically|ists?)\b/g, '$1')
+    .replace(/([a-z]{2,}olog)(?:ies|y|ical|ically|ists?)\b/g, '$1')
     .replace(/tumour/g, 'tumor')
     .replace(/behaviour/g, 'behavior')
     .replace(/modelling/g, 'modeling')
+    .replace(/\blife sciences?\b|\blife scientists?\b/g, 'biolog')
     .replace(/\s+/g, ' ');
   for (const [pattern, replacement] of PROFESSION_TOPICS) normalized = normalized.replace(pattern, replacement);
   return normalized;
 }
+
+// Include all supported professions, not only the ones with a synonym cluster,
+// so a field-name researcher query and its occupation form use identical evidence.
+const RESEARCHER_FIELDS = new Set([
+  'anthropology', 'archaeology', 'biology', 'microbiology', 'zoology', 'ecology', 'geology',
+  'paleontology', 'sociology', 'psychology', 'epidemiology', 'virology', 'immunology',
+  'genetics', 'physics', 'chemistry', 'biochemistry', 'economics', 'history', 'mathematics',
+  'astronomy', 'neuroscience', 'linguistics', 'demography', 'statistics', 'botany', 'primatology',
+  ...Object.keys(CONCEPT_CLUSTERS),
+].map(normalizeTopicText));
 
 function containsTopic(text: string, term: string): boolean {
   // Short terms (e.g. AI) must not match substrings like 'available'.
@@ -286,15 +308,10 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
 
   const expandedSet = new Set<string>(themeTerms);
   for (const t of themeTerms) {
-    const syns = CONCEPT_CLUSTERS[t];
-    if (syns) syns.forEach((s) => expandedSet.add(s));
-    // Partial prefix expansion (e.g. "behavio" -> behaviour/behavior)
-    if (t.length >= 5) {
-      for (const [k, list] of Object.entries(CONCEPT_CLUSTERS)) {
-        if (k === t || (t.length >= 5 && k.startsWith(t)) || (k.length >= 5 && t.startsWith(k))) {
-          list.forEach((s) => expandedSet.add(s));
-        }
-      }
+    // Compare normalized keys as well as normalized text. Inflected role
+    // nouns and their discipline names must expand to the same topic set.
+    for (const [key, list] of Object.entries(CONCEPT_CLUSTERS)) {
+      if (normalizeTopicText(key) === t) list.forEach(s => expandedSet.add(s));
     }
   }
   if (requireUnconventional) {
@@ -374,6 +391,10 @@ export function runUniverseNlSearch(
   if (!trimmed) return null;
 
   const parsed = parseNaturalLanguageQuery(trimmed, overrides);
+  const researcherTopicIntent = parsed.entityKinds.includes('scientist') && (
+    RESEARCHER_PROFESSION.test(trimmed) || parsed.themeTerms.some(t => RESEARCHER_FIELDS.has(t)) || parsed.disciplines.length > 0
+  );
+
   const directMatchIds = new Set<string>();
   const contextualIds = new Set<string>();
   const scoreById = new Map<string, number>();
@@ -512,8 +533,8 @@ export function runUniverseNlSearch(
       }
       if (projectEvidence) {
         score += projectEvidence.exact.length ? 25 : 10;
-        matchedReasons.push(`Linked research: ${projectEvidence.title} · Research association; professional title not verified`);
-      } else if (RESEARCHER_PROFESSION.test(trimmed) && parsed.entityKinds.includes('scientist') && parsed.themeTerms.length) {
+        matchedReasons.push(`Linked research: ${projectEvidence.title} · Evidence terms: ${[...projectEvidence.exact, ...projectEvidence.related].slice(0, 4).join(', ')} · Research association; professional title not verified`);
+      } else if (researcherTopicIntent && parsed.themeTerms.length) {
         // Do not label a person a domain expert just because their employer has
         // a relevant word in its name.
         continue;

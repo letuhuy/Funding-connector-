@@ -50,6 +50,10 @@ try {
   await page.getByText(/43 scientists.*in loaded data/).first().waitFor({timeout:30000});
   await page.getByText('Linked research, not verified professional titles').waitFor();
   await visibleInViewport('researcher search');
+  await input.fill('biologists');
+  await search.click();
+  await page.getByText(/797 scientists.*in loaded data/).first().waitFor({timeout:30000});
+  await visibleInViewport('biology researcher search');
   await page.setViewportSize({width:390,height:500});
   await visibleInViewport('short mobile viewport');
   await page.getByRole('button',{name:/^2D/}).click();
