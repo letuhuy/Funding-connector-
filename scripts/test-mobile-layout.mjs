@@ -16,9 +16,13 @@ try {
   browser = await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader']});
   const page = await browser.newPage({viewport:{width:360,height:640},isMobile:true,hasTouch:true});
   await page.addInitScript(() => localStorage.setItem('asc-universe-mode-v1','text'));
-  await page.goto('http://127.0.0.1:4173');
+  page.on('pageerror', error => console.error('PAGE ERROR', error.stack || error.message));
+  page.on('requestfailed', request => console.error('REQUEST FAILED', request.url(), request.failure()));
+  page.on('response', response => { if (response.url().includes('127.0.0.1') && response.status() >= 400) console.error('HTTP',response.status(),response.url()); });
+  await page.goto('http://127.0.0.1:4173', {waitUntil:'domcontentloaded'});
   const input = page.getByRole('textbox',{name:'Natural language search across the scientific universe'});
-  await input.waitFor({timeout:60000});
+  try { await input.waitFor({timeout:25000}); }
+  catch (error) { console.error('BODY', (await page.locator('body').innerText()).slice(0,2000)); throw error; }
   const search = page.getByRole('button',{name:'Search',exact:true});
   const visibleInViewport = async (label) => {
     for (const control of [input,search]) {
