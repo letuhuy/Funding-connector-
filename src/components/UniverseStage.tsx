@@ -575,6 +575,9 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
                   `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'calls' : kind === 'institution' ? 'orgs' : kind + 's'}`
                 ).join(' · ')} in loaded data
               </span>
+              {nlResult.researchEvidenceById.size > 0 && nlResult.parsed.entityKinds.includes('scientist') && (
+                <span className="text-[#9BB0CB]">Linked research, not verified professional titles</span>
+              )}
               {nlResult.contextCount > 0 && (
                 <span className="font-mono text-[#7A8EA8] tabular-nums">
                   · {nlResult.contextCount} contextual

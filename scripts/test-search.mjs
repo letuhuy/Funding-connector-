@@ -41,3 +41,27 @@ assert.deepEqual(parseNaturalLanguageQuery('scientists in archaeology').entityKi
 assert.deepEqual(parseNaturalLanguageQuery('organizations studying archaeology').entityKinds, ['institution']);
 assert(parseNaturalLanguageQuery('AI projects').expandedTerms.includes('artificial intelligence'));
 console.log('Search regression passed:', first.matchCount, 'archaeology records;', projects.matchCount, 'projects;', cancer.matchCount, 'cancer matches (untruncated)');
+
+// Professional requests must select researchers, with concrete linked research
+// rather than treating occupation as a literal title or inferring credentials.
+const anthropologists = search('anthropologists');
+assert.deepEqual(anthropologists.parsed.entityKinds, ['scientist']);
+assert(anthropologists.matchCount >= 40);
+assert.equal(anthropologists.matchCounts.scientist, anthropologists.matchCount);
+assert.equal(anthropologists.researchEvidenceById.size, anthropologists.matchCount);
+assert.deepEqual(search('anthropologist').directMatchIds, anthropologists.directMatchIds);
+assert.deepEqual(search('anthropology scientists').directMatchIds, anthropologists.directMatchIds);
+for (const [id, evidence] of anthropologists.researchEvidenceById) {
+  assert(d.scientists.find(x => x.id === id).projectIds.includes(evidence.projectId));
+  assert(d.projectById.has(evidence.projectId));
+  assert(anthropologists.reasonById.get(id).includes('professional title not verified'));
+}
+for (const query of ['archaeologists','physicists','sociologists','biologists','economists']) {
+  const r = search(query);
+  assert.deepEqual(r.parsed.entityKinds, ['scientist'], query);
+  assert(r.matchCount > 0 && r.matchCounts.scientist === r.matchCount, query);
+  assert.equal(r.researchEvidenceById.size, r.matchCount, query);
+}
+assert.deepEqual(parseNaturalLanguageQuery('funding opportunities for anthropologists').entityKinds, ['opportunity']);
+assert.deepEqual(parseNaturalLanguageQuery('archaeology projects').entityKinds, ['project']);
+console.log('Researcher regression passed:', anthropologists.matchCount, 'anthropology-related researchers, with linked evidence.');

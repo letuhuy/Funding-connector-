@@ -45,6 +45,11 @@ try {
   await page.getByText(/\b[\d,]+ matches?\b/).first().waitFor({timeout:30000});
   assert(await page.getByText(/66 projects.*in loaded data/).count() > 0, 'Archaeology project count should be visible');
   await visibleInViewport('active search');
+  await input.fill('anthropologists');
+  await search.click();
+  await page.getByText(/43 scientists.*in loaded data/).first().waitFor({timeout:30000});
+  await page.getByText('Linked research, not verified professional titles').waitFor();
+  await visibleInViewport('researcher search');
   await page.setViewportSize({width:390,height:500});
   await visibleInViewport('short mobile viewport');
   await page.getByRole('button',{name:/^2D/}).click();
