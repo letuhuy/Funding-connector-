@@ -40,7 +40,12 @@ export async function loadSemanticModel(base: string) {
 export class StaticSemanticModel {
   private special: Set<number>;
   private tokenCache = new Map<string,number[]>();
-  constructor(public manifest: ModelManifest, private vocab: Map<string,number>, private weights: Int8Array, private scales: Float32Array) {
+  public manifest: ModelManifest;
+  private vocab: Map<string,number>;
+  private weights: Int8Array;
+  private scales: Float32Array;
+  constructor(manifest: ModelManifest, vocab: Map<string,number>, weights: Int8Array, scales: Float32Array) {
+    this.manifest=manifest;this.vocab=vocab;this.weights=weights;this.scales=scales;
     this.special = new Set([...manifest.special,manifest.unk]);
   }
   tokenize(text: string): number[] {
