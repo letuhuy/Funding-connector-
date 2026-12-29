@@ -54,6 +54,14 @@ try {
   await search.click();
   await page.getByText(/797 scientists.*in loaded data/).first().waitFor({timeout:30000});
   await visibleInViewport('biology researcher search');
+  await page.getByRole('button',{name:'AI: Off',exact:true}).click();
+  await input.fill('human origins evolutionary cooperation');
+  await search.click();
+  try { await page.getByText('AI + keywords · loaded data',{exact:true}).waitFor({timeout:90000}); }
+  catch (error) { console.error('AI BODY', (await page.locator('body').innerText()).slice(0,2500)); throw error; }
+  await visibleInViewport('semantic search');
+  await page.getByRole('button',{name:'AI: On',exact:true}).click();
+
   await page.setViewportSize({width:390,height:500});
   await visibleInViewport('short mobile viewport');
   await page.getByRole('button',{name:/^2D/}).click();
