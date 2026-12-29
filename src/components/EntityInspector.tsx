@@ -21,6 +21,7 @@ import {
   formatExactMoney,
   interpolateCompatibilityColor,
 } from '../data/matchingEngine';
+import { classifyDisciplines, type DisciplineClassification } from '../data/disciplines';
 
 interface EntityInspectorProps {
   entity: SelectedEntity | null;
@@ -148,8 +149,53 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
       )}
 
       <p className="text-[10px] font-mono text-[#64748B] dark:text-[#8B9BB0] mt-2.5">
-        Transparent research & eligibility compatibility — not a validated probability of funding success.
+        Algorithmic compatibility estimate — not an observed funding relationship or probability of success.
       </p>
+    </div>
+  );
+
+  const renderDisciplineMix = (classification: DisciplineClassification) => (
+    <div className="py-2.5 border-y border-[#E2DFD7] dark:border-[#1E293B] space-y-2">
+      <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+        <span className="uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0]">
+          Scientific Disciplines
+        </span>
+        <span
+          className={
+            classification.basis === 'observed'
+              ? 'text-[#15803D] dark:text-[#4ADE80]'
+              : classification.basis === 'inferred'
+                ? 'text-[#B45309] dark:text-[#FCD34D]'
+                : 'text-[#64748B] dark:text-[#94A3B8]'
+          }
+        >
+          {classification.basis === 'observed'
+            ? 'Observed source labels'
+            : classification.basis === 'inferred'
+              ? 'Inferred from text'
+              : 'Missing / Unclassified'}
+        </span>
+      </div>
+      <div className="flex h-2 w-full rounded-full overflow-hidden bg-[#E8E5DD] dark:bg-[#1E293B]">
+        {classification.mix.map((m) => (
+          <div
+            key={m.id}
+            style={{ width: `${Math.max(4, m.weight * 100)}%`, backgroundColor: m.color }}
+            title={`${m.label}: ${Math.round(m.weight * 100)}%`}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#334155] dark:text-[#CBD5E1]">
+        {classification.mix.map((m) => (
+          <span key={m.id} className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: m.color }} />
+            <span>{m.label}</span>
+            <span className="font-mono text-[10px] text-[#64748B] dark:text-[#8B9BB0] tabular-nums">
+              {Math.round(m.weight * 100)}%
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   );
 
@@ -280,6 +326,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   </div>
                 </div>
               </div>
+
+              {renderDisciplineMix(classifyDisciplines([], `${opp.title} ${opp.summary || ''}`, opp.id))}
 
               {entity.match && renderMatchPanel(entity.match)}
 
@@ -441,6 +489,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
               </div>
 
+              {renderDisciplineMix(classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id))}
+
               {entity.match && renderMatchPanel(entity.match)}
 
               {p.summary && (
@@ -556,6 +606,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>Derived from public grant records, not a registered platform account. Identity is source-specific.</span>
               </div>
+              {renderDisciplineMix(classifyDisciplines([...s.disciplines, ...s.topics], s.name, s.id))}
               {entity.match && renderMatchPanel(entity.match)}
               {s.orgs.length > 0 && (
                 <div>
@@ -612,6 +663,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
                 {renderActionRow()}
               </div>
+              {renderDisciplineMix(classifyDisciplines([...f.disciplines, ...f.topics.slice(0, 6)], f.name, f.id))}
               {entity.match && renderMatchPanel(entity.match)}
               {f.disciplines.length > 0 && (
                 <div>
@@ -656,6 +708,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
                 {renderActionRow()}
               </div>
+              {renderDisciplineMix(classifyDisciplines(o.disciplines, o.name, o.id))}
               {o.disciplines.length > 0 && (
                 <div>
                   <h3 className="text-xs font-mono uppercase text-[#64748B] dark:text-[#8B9BB0] mb-1">Disciplines</h3>

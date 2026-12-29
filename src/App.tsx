@@ -37,11 +37,11 @@ import {
 } from './data/defaults';
 import { fetchOpenAlexPublications } from './data/externalImport';
 import {
-  ScientificUniverse,
+  detectSoftwareWebGL,
   isWebGLAvailable,
   type UniverseLayers,
 } from './components/ScientificUniverse';
-import { UniverseFallback2D } from './components/UniverseFallback2D';
+import { UniverseStage } from './components/UniverseStage';
 import { NetworkGraph } from './components/NetworkGraph';
 import { EntityInspector } from './components/EntityInspector';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -73,7 +73,22 @@ export default function App() {
   });
 
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
-  const [use2DFallback, setUse2DFallback] = useState<boolean>(() => !isWebGLAvailable());
+  const [universeMode, setUniverseMode] = useState<'2d' | '3d'>(() => {
+    if (!isWebGLAvailable()) return '2d';
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.universeMode);
+      if (saved === '2d' || saved === '3d') return saved;
+    } catch {}
+    const isMobile = typeof window !== 'undefined' && (window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024));
+    if (isMobile || detectSoftwareWebGL()) return '2d';
+    return '3d';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.universeMode, universeMode);
+    } catch {}
+  }, [universeMode]);
 
   // Default landing page: The Scientific Universe (3D interactive galaxy)
   const [view, setView] = useState<AppView>('universe');
@@ -113,6 +128,8 @@ export default function App() {
     opportunities: false,
     publications: false,
     questions: false,
+    observedLinks: true,
+    matchmakingLinks: false,
   });
 
   // Personalized My Network layer state
@@ -479,41 +496,29 @@ export default function App() {
       <main className="flex-1 flex flex-col min-h-0">
         {view === 'universe' && (
           <div className="flex-1 h-[calc(100vh-56px)] min-h-[560px]">
-            {use2DFallback ? (
-              <UniverseFallback2D
-                dataset={dataset}
-                layers={universeLayers}
-                onToggleLayer={handleToggleUniverseLayer}
-                onSelectEntity={(ent) => {
-                  setSelectedEntity(ent);
-                  pushHistory(ent);
-                }}
-                onLaunchPerspective={handleLaunchPerspectiveFromUniverse}
-                onSwitchTo3D={() => setUse2DFallback(false)}
-                webglSupported={webglSupported}
-              />
-            ) : (
-              <ScientificUniverse
-                dataset={dataset}
-                scientistProfile={scientistProfile}
-                funderProfile={funderProfile}
-                weights={weights}
-                localQuestions={localQuestions}
-                livePublications={livePublications}
-                pubLoading={pubLoading}
-                layers={universeLayers}
-                onToggleLayer={handleToggleUniverseLayer}
-                onSelectEntity={(ent) => {
-                  setSelectedEntity(ent);
-                  pushHistory(ent);
-                }}
-                onLaunchPerspective={handleLaunchPerspectiveFromUniverse}
-                onSwitchTo2D={() => setUse2DFallback(true)}
-                reducedMotion={reducedMotion}
-                onToggleReducedMotion={() => setReducedMotion((r) => !r)}
-                isReturningFromNetwork={returningFromNetwork}
-              />
-            )}
+            <UniverseStage
+              dataset={dataset}
+              scientistProfile={scientistProfile}
+              funderProfile={funderProfile}
+              weights={weights}
+              localQuestions={localQuestions}
+              livePublications={livePublications}
+              pubLoading={pubLoading}
+              layers={universeLayers}
+              onToggleLayer={handleToggleUniverseLayer}
+              selectedEntity={selectedEntity}
+              onSelectEntity={(ent) => {
+                setSelectedEntity(ent);
+                pushHistory(ent);
+              }}
+              onLaunchPerspective={handleLaunchPerspectiveFromUniverse}
+              mode={universeMode}
+              onChangeMode={setUniverseMode}
+              webglSupported={webglSupported}
+              reducedMotion={reducedMotion}
+              onToggleReducedMotion={() => setReducedMotion((r) => !r)}
+              isReturningFromNetwork={returningFromNetwork}
+            />
           </div>
         )}
 

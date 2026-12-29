@@ -129,6 +129,8 @@ export const STORAGE_KEYS = {
   theme: 'asc-theme-v2',
   perspective: 'asc-perspective-v2',
   onboarded: 'asc-onboarded-v2',
+  universeMode: 'asc-universe-mode-v1',
+  legendOpen: 'asc-legend-open-v1',
 };
 
 export function loadFromStorage<T>(key: string, fallback: T): T {

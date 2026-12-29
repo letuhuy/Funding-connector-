@@ -203,7 +203,18 @@ export const NetworkGraph: React.FC<NetworkGraphProps> = ({
 
   const [dimensions, setDimensions] = useState({ width: 1200, height: 680 });
   const [timeScaleMode, setTimeScaleMode] = useState<'compressed' | 'linear'>('compressed');
-  const [showLegend, setShowLegend] = useState(true);
+  const [showLegend, setShowLegend] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('asc-network-legend-open-v1');
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {}
+    return typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('asc-network-legend-open-v1', String(showLegend)); } catch {}
+  }, [showLegend]);
   const [hoverInfo, setHoverInfo] = useState<{
     x: number;
     y: number;
@@ -1119,14 +1130,18 @@ export const NetworkGraph: React.FC<NetworkGraphProps> = ({
             stroke={isDark ? '#8FB8FF' : '#D9D4C7'}
             strokeWidth={2.5}
           />
-          <text
-            textAnchor="middle"
-            dy={5}
-            className="font-serif text-[15px] font-medium select-none"
-            fill={isDark ? '#F1F5F9' : '#FAF9F5'}
-          >
-            {perspective === 'scientist' ? 'You' : 'Fund'}
-          </text>
+          {perspective === 'scientist' ? (
+            <g fill={isDark ? '#F1F5F9' : '#FAF9F5'} transform="translate(0, -1)">
+              <circle cx="0" cy="-9.5" r="4.8" />
+              <path d="M-8 -1.8C-8 -3.8 -6 -4.5 0 -4.5C6 -4.5 8 -3.8 8 -1.8V4.2H5.2V13.2H1.4V5.5H-1.4V13.2H-5.2V4.2H-8V-1.8Z" />
+            </g>
+          ) : (
+            <g fill="none" stroke={isDark ? '#F5C84C' : '#EAB308'} strokeWidth={1.8}>
+              <polygon points="0,-13 11,0 0,13 -11,0" fill={isDark ? '#D4AF37' : '#F59E0B'} fillOpacity={0.35} />
+              <line x1="-11" y1="0" x2="11" y2="0" strokeOpacity={0.75} />
+              <line x1="0" y1="-13" x2="0" y2="13" strokeOpacity={0.75} />
+            </g>
+          )}
           <text
             y={perspective === 'scientist' ? n.radius + 18 : -n.radius - 20}
             textAnchor="middle"
@@ -1720,16 +1735,24 @@ export const NetworkGraph: React.FC<NetworkGraphProps> = ({
         <button
           type="button"
           onClick={() => setShowLegend((s) => !s)}
-          aria-label="Toggle legend"
-          className="p-1.5 rounded-md bg-white/90 dark:bg-[#141C26]/90 border border-[#E2DFD7] dark:border-[#243040] text-[#334155] dark:text-[#CBD5E1] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]"
+          aria-expanded={showLegend}
+          aria-label={showLegend ? 'Collapse legend' : 'Open legend'}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/90 dark:bg-[#141C26]/90 border border-[#E2DFD7] dark:border-[#243040] text-[11px] font-medium text-[#334155] dark:text-[#CBD5E1] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]"
         >
           {showLegend ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          <span>Legend</span>
         </button>
       </div>
 
-      {/* Bottom-left visual encoding legend */}
-      {showLegend && (
-        <div className="absolute bottom-3 left-3 max-w-[340px] rounded-md bg-white/92 dark:bg-[#111822]/92 border border-[#E2DFD7] dark:border-[#243040] backdrop-blur-sm px-3 py-2.5 text-[10.5px] text-[#334155] dark:text-[#CBD5E1] pointer-events-auto">
+      {/* Bottom-left collapsible visual encoding legend */}
+      <div
+        aria-hidden={!showLegend}
+        className={`absolute bottom-3 left-3 max-w-[340px] grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          showLegend ? 'grid-rows-[1fr] opacity-100 pointer-events-auto' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="overflow-hidden">
+          <div className="rounded-md bg-white/92 dark:bg-[#111822]/92 border border-[#E2DFD7] dark:border-[#243040] backdrop-blur-sm px-3 py-2.5 text-[10.5px] text-[#334155] dark:text-[#CBD5E1]">
           <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0] mb-1.5">
             Visual Encoding Key
           </div>
@@ -1774,7 +1797,8 @@ export const NetworkGraph: React.FC<NetworkGraphProps> = ({
             )}
           </div>
         </div>
-      )}
+        </div>
+      </div>
 
       {/* Bottom-right snapshot provenance hint */}
       <div className="hidden sm:flex absolute bottom-3 right-3 items-center gap-1.5 text-[10px] font-mono text-[#64748B] dark:text-[#8B9BB0] bg-white/85 dark:bg-[#111822]/85 px-2.5 py-1 rounded border border-[#E2DFD7] dark:border-[#243040]">

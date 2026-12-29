@@ -8,6 +8,13 @@ import type {
   ScientificQuestion,
   SelectedEntity,
 } from '../types/commons';
+import {
+  DISCIPLINES,
+  DISCIPLINE_BY_ID,
+  classifyDisciplines,
+  type DisciplineClassification,
+  type DisciplineId,
+} from './disciplines';
 
 export interface Vec3 {
   x: number;
@@ -25,13 +32,13 @@ export type UniverseNodeKind =
   | 'publication';
 
 export interface UniverseCluster {
-  id: string;
+  id: DisciplineId;
   label: string;
+  shortLabel: string;
   center: Vec3;
   radius: number;
   color: string;
   projectCount: number;
-  sectorIndex: number;
 }
 
 export interface UniverseNodeRecord {
@@ -41,20 +48,24 @@ export interface UniverseNodeRecord {
   subtitle: string;
   pos: Vec3;
   size: number;
-  clusterId: string;
+  clusterId: DisciplineId;
   discipline: string;
+  classification: DisciplineClassification;
   amount: number | null;
   currency: string | null;
   searchText: string;
   entity: SelectedEntity;
 }
 
-export interface UniverseEdgeRecord {
-  sourceIdx: number;
-  targetIdx: number;
-  kind: 'funding' | 'scientist' | 'institution' | 'opportunity' | 'question';
-  amount: number | null;
-  currency: string | null;
+export interface MultidisciplinarySegment {
+  pos: Vec3;
+  radius: number;
+  color: string;
+  startAngle: number;
+  arcLength: number;
+  parentKind: UniverseNodeKind;
+  parentId: string;
+  disciplineId: DisciplineId;
 }
 
 export interface UniverseLayout {
@@ -64,18 +75,25 @@ export interface UniverseLayout {
   scientists: UniverseNodeRecord[];
   institutions: UniverseNodeRecord[];
   opportunities: UniverseNodeRecord[];
+  multiSegments: MultidisciplinarySegment[];
   edges: {
-    funding: Array<{ from: Vec3; to: Vec3; funderId: string; projectId: string; strength: number }>;
-    scientist: Array<{ from: Vec3; to: Vec3; scientistId: string; projectId: string }>;
-    institution: Array<{ from: Vec3; to: Vec3; orgId: string; projectId: string }>;
-    opportunity: Array<{ from: Vec3; to: Vec3; funderId: string; oppId: string }>;
+    funding: Array<{ from: Vec3; to: Vec3; funderId: string; projectId: string; strength: number; color: string }>;
+    scientist: Array<{ from: Vec3; to: Vec3; scientistId: string; projectId: string; color: string }>;
+    institution: Array<{ from: Vec3; to: Vec3; orgId: string; projectId: string; color: string }>;
+    opportunity: Array<{ from: Vec3; to: Vec3; funderId: string; oppId: string; color: string }>;
   };
   projectPosById: Map<string, Vec3>;
   funderPosByName: Map<string, Vec3>;
   nodeCountByKind: Record<'funder' | 'project' | 'scientist' | 'institution' | 'opportunity', number>;
+  disciplineCounts: Record<DisciplineId, number>;
+  classificationStats: {
+    observedProjects: number;
+    inferredProjects: number;
+    missingProjects: number;
+    multidisciplinaryNodes: number;
+  };
 }
 
-/** Deterministic PRNG (mulberry32) so positions never jitter across sessions */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -96,97 +114,6 @@ function hashString(str: string): number {
   return h >>> 0;
 }
 
-interface MacroSector {
-  id: string;
-  label: string;
-  match: RegExp;
-  angle: number;
-  elev: number;
-  radius: number;
-  color: string;
-}
-
-const MACRO_SECTORS: MacroSector[] = [
-  {
-    id: 'climate-earth',
-    label: 'Climate & Earth Systems',
-    match: /climate|atmospher|earth|ocean|marine|water|hydrolog|geolog|glacier|environ|agricult|agri-|soil|forest|ecology|weather/i,
-    angle: 0.15,
-    elev: 0.18,
-    radius: 56,
-    color: '#4DA3F0',
-  },
-  {
-    id: 'life-health',
-    label: 'Biomedicine & Life Sciences',
-    match: /bio|health|med|clinic|disease|cancer|genom|gene|molecular|animal|microb|neuro|immun|cell|psych|mental|pharma|epidemiol/i,
-    angle: 1.25,
-    elev: -0.14,
-    radius: 58,
-    color: '#57B8FF',
-  },
-  {
-    id: 'computing-ai',
-    label: 'Computing, AI & Mathematics',
-    match: /comput|info\.|commun|artificial|machine learning|software|robot|data|math|statist|algorithm|cyber|network|quantum/i,
-    angle: 2.38,
-    elev: 0.24,
-    radius: 54,
-    color: '#6CA6FF',
-  },
-  {
-    id: 'energy-eng',
-    label: 'Energy, Engineering & Materials',
-    match: /energy|renew|battery|power|electric|civil|mechanical|aero|aviation|material|polymer|nano|chem|catalyst|manufact|transport/i,
-    angle: 3.45,
-    elev: -0.2,
-    radius: 56,
-    color: '#4A9AE6',
-  },
-  {
-    id: 'physics-space',
-    label: 'Physics & Space Sciences',
-    match: /astro|space|planet|optic|photon|physics|nuclear|particle|telescope|solar|satellite/i,
-    angle: 4.5,
-    elev: 0.28,
-    radius: 52,
-    color: '#73B3F7',
-  },
-  {
-    id: 'social-humanities',
-    label: 'Social Sciences & Humanities',
-    match: /hist|archaeol|econom|policy|govern|law|educat|urban|social|cultur|art|litera|philos|linguist|anthrop|museum|music|geograph/i,
-    angle: 5.38,
-    elev: -0.12,
-    radius: 54,
-    color: '#5A9BE0',
-  },
-  {
-    id: 'unclassified',
-    label: 'Unclassified (Source Missing)',
-    match: /.*/,
-    angle: 5.95,
-    elev: -0.36,
-    radius: 68,
-    color: '#4F6C8F',
-  },
-];
-
-function assignSector(discipline?: string, textHint?: string): MacroSector {
-  const d = (discipline || '').trim();
-  if (d && d !== 'Unclassified' && d !== 'Unknown') {
-    for (const sec of MACRO_SECTORS) {
-      if (sec.id !== 'unclassified' && sec.match.test(d)) return sec;
-    }
-  }
-  if (textHint) {
-    for (const sec of MACRO_SECTORS) {
-      if (sec.id !== 'unclassified' && sec.match.test(textHint)) return sec;
-    }
-  }
-  return MACRO_SECTORS[MACRO_SECTORS.length - 1];
-}
-
 function logSize(amount: number | null, minR: number, maxR: number, fallbackR: number): number {
   if (!amount || !Number.isFinite(amount) || amount <= 0) return fallbackR;
   const clamped = Math.max(10_000, Math.min(25_000_000, amount));
@@ -196,33 +123,58 @@ function logSize(amount: number | null, minR: number, maxR: number, fallbackR: n
 
 let cachedLayout: { snapshot: string; layout: UniverseLayout } | null = null;
 
-/**
- * Computes a deterministic, GPU-friendly 3D galactic layout covering ALL loaded ASEH records:
- * - No continuous force-directed recomputation at runtime
- * - Zero fabricated nodes or edges
- * - Preserves exact documented relationships
- */
 export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
   if (cachedLayout && cachedLayout.snapshot === dataset.snapshot) {
     return cachedLayout.layout;
   }
 
-  const clusters: UniverseCluster[] = MACRO_SECTORS.map((s, idx) => ({
-    id: s.id,
-    label: s.label,
+  const clusters: UniverseCluster[] = DISCIPLINES.map((d) => ({
+    id: d.id,
+    label: d.label,
+    shortLabel: d.shortLabel,
     center: {
-      x: Math.cos(s.angle) * s.radius,
-      y: Math.sin(s.elev) * 42,
-      z: Math.sin(s.angle) * s.radius,
+      x: Math.cos(d.angle) * d.radius,
+      y: Math.sin(d.elev) * 38,
+      z: Math.sin(d.angle) * d.radius,
     },
-    radius: s.id === 'unclassified' ? 28 : 22,
-    color: s.color,
+    radius: d.id === 'unclassified' ? 24 : 18.5,
+    color: d.color,
     projectCount: 0,
-    sectorIndex: idx,
   }));
-  const clusterById = new Map(clusters.map((c) => [c.id, c]));
+  const clusterById = new Map<DisciplineId, UniverseCluster>(clusters.map((c) => [c.id, c]));
 
-  // 1. Place Funding Organizations in an elevated golden inner-orbital crown around the universe center
+  const disciplineCounts = Object.fromEntries(
+    DISCIPLINES.map((d) => [d.id, 0])
+  ) as Record<DisciplineId, number>;
+
+  let observedProjects = 0;
+  let inferredProjects = 0;
+  let missingProjects = 0;
+  let multidisciplinaryNodes = 0;
+
+  const multiSegments: MultidisciplinarySegment[] = [];
+  const pushMultiSegments = (node: UniverseNodeRecord, segRadius: number) => {
+    if (!node.classification.isMultidisciplinary) return;
+    multidisciplinaryNodes += 1;
+    let cursor = 0;
+    const gap = 0.08;
+    for (const share of node.classification.mix) {
+      const arc = Math.max(0.18, share.weight * Math.PI * 2 - gap);
+      multiSegments.push({
+        pos: node.pos,
+        radius: segRadius,
+        color: share.color,
+        startAngle: cursor,
+        arcLength: arc,
+        parentKind: node.kind,
+        parentId: node.id,
+        disciplineId: share.id,
+      });
+      cursor += share.weight * Math.PI * 2;
+    }
+  };
+
+  // 1. Funding Agencies & Foundations (Faceted crystalline octahedrons colored by primary discipline + segmented mix)
   const funderPosByName = new Map<string, Vec3>();
   const funderIdByName = new Map<string, string>();
   const funders: UniverseNodeRecord[] = [];
@@ -230,80 +182,107 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
 
   dataset.funderDirectory.forEach((f: FunderEntity, idx: number) => {
     const rng = mulberry32(hashString(f.id));
-    // Primary snapshot funders (with many projects) sit closer to the galactic core; agencies slightly wider
-    const isMajor = (f.snapshotProjectCount || f.loadedProjectIds.length) > 150 || f.opportunityIds.length > 15;
-    const baseRadius = isMajor ? 18 + (idx % 5) * 4.5 : 32 + rng() * 26;
+    const classification = classifyDisciplines(
+      [...f.disciplines, ...f.topics.slice(0, 6)],
+      f.name,
+      f.id
+    );
 
-    // Bias funder slightly toward its dominant discipline sector if known
-    let angle = (idx / Math.max(1, totalFunders)) * Math.PI * 2;
-    let elev = (rng() - 0.5) * 1.1;
-    if (f.disciplines.length > 0) {
-      const sec = assignSector(f.disciplines[0]);
-      const c = clusterById.get(sec.id);
-      if (c) {
-        const secAngle = Math.atan2(c.center.z, c.center.x);
-        angle = secAngle + (rng() - 0.5) * 0.9;
-        elev = (c.center.y / 65) + (rng() - 0.5) * 0.35;
+    // Weighted centroid across disciplines supported by this funder
+    let cx = 0, cy = 0, cz = 0;
+    for (const share of classification.mix) {
+      const cl = clusterById.get(share.id);
+      if (cl) {
+        cx += cl.center.x * share.weight;
+        cy += cl.center.y * share.weight;
+        cz += cl.center.z * share.weight;
       }
     }
 
+    const isMajor = (f.snapshotProjectCount || f.loadedProjectIds.length) > 150 || f.opportunityIds.length > 15;
+    // Multidisciplinary major agencies float closer to the center bridging their clusters
+    const pullFactor = classification.isMultidisciplinary ? 0.34 : 0.56;
+    const angleJitter = (idx / Math.max(1, totalFunders)) * Math.PI * 2;
+    const rJitter = isMajor ? 5 + (idx % 4) * 3.2 : 10 + rng() * 14;
+
     const pos: Vec3 = {
-      x: Math.cos(angle) * baseRadius,
-      y: elev * 22 + (f.role === 'opportunity_agency' ? 9 : -4),
-      z: Math.sin(angle) * baseRadius,
+      x: cx * pullFactor + Math.cos(angleJitter) * rJitter * 0.65,
+      y: cy * pullFactor + (f.role === 'opportunity_agency' ? 11 : -4) + (rng() - 0.5) * 6,
+      z: cz * pullFactor + Math.sin(angleJitter) * rJitter * 0.65,
     };
 
     const weight = f.snapshotProjectCount || f.loadedProjectIds.length + f.opportunityIds.length * 4;
-    const size = Math.max(0.85, Math.min(2.65, 0.72 + Math.log10(Math.max(2, weight)) * 0.42));
+    const size = Math.max(0.85, Math.min(2.35, 0.78 + Math.log10(Math.max(2, weight)) * 0.36));
 
     funderPosByName.set(f.name.toLowerCase(), pos);
     funderIdByName.set(f.name.toLowerCase(), f.id);
+    disciplineCounts[classification.primaryId] += 1;
 
-    funders.push({
+    const nodeRec: UniverseNodeRecord = {
       id: f.id,
       kind: 'funder',
       label: f.name,
-      subtitle: `${f.opportunityIds.length} calls · ${(f.snapshotProjectCount || f.loadedProjectIds.length).toLocaleString('en-US')} grants`,
+      subtitle: `${classification.mix.map((m) => m.label).slice(0, 2).join(' + ')} · ${f.opportunityIds.length} calls`,
       pos,
       size,
-      clusterId: f.disciplines[0] ? assignSector(f.disciplines[0]).id : 'unclassified',
-      discipline: f.disciplines[0] || 'Multi-domain',
+      clusterId: classification.primaryId,
+      discipline: DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      classification,
       amount: null,
       currency: null,
-      searchText: f._search,
+      searchText: `${f._search} ${classification.mix.map((m) => m.label).join(' ')}`.toLowerCase(),
       entity: { kind: 'funder', item: f },
-    });
+    };
+    funders.push(nodeRec);
+    pushMultiSegments(nodeRec, size * 1.48);
   });
 
-  // 2. Place ALL 6,728 stratified Research Projects inside semantic discipline constellations,
-  // gently pulled toward their documented funder hub!
+  // 2. Research Projects (Spheres organized by discipline; interdisciplinary projects bridge clusters!)
   const projects: UniverseNodeRecord[] = [];
   const projectPosById = new Map<string, Vec3>();
   const fundingEdges: UniverseLayout['edges']['funding'] = [];
 
   dataset.projects.forEach((p: AsehProject) => {
     const rng = mulberry32(hashString(p.id));
-    const sec = assignSector(p.discipline, `${p.title} ${(p.topics || []).join(' ')}`);
-    const cluster = clusterById.get(sec.id)!;
-    cluster.projectCount += 1;
+    const observedLabels = [p.discipline || '', ...(p.topics || [])];
+    const classification = classifyDisciplines(observedLabels, p.title, p.id);
 
-    // Sub-disc spiral inside cluster so constellations read like galaxies rather than uniform cubes
+    if (classification.basis === 'observed') observedProjects += 1;
+    else if (classification.basis === 'inferred') inferredProjects += 1;
+    else missingProjects += 1;
+
+    const primaryCluster = clusterById.get(classification.primaryId)!;
+    primaryCluster.projectCount += 1;
+    disciplineCounts[classification.primaryId] += 1;
+
+    // Weighted centroid between relevant clusters (interdisciplinary projects naturally sit in the bridge zone!)
+    let bx = 0, by = 0, bz = 0;
+    for (const share of classification.mix) {
+      const cl = clusterById.get(share.id);
+      if (cl) {
+        bx += cl.center.x * share.weight;
+        by += cl.center.y * share.weight;
+        bz += cl.center.z * share.weight;
+      }
+    }
+
     const theta = rng() * Math.PI * 2;
-    const u = Math.pow(rng(), 0.58);
+    const u = Math.pow(rng(), 0.62);
     const phi = Math.acos(2 * rng() - 1);
-    const r = u * cluster.radius;
+    const spread = classification.isMultidisciplinary ? 11.5 : primaryCluster.radius;
+    const r = u * spread;
 
-    let x = cluster.center.x + Math.sin(phi) * Math.cos(theta) * r;
-    let y = cluster.center.y + Math.cos(phi) * r * 0.62;
-    let z = cluster.center.z + Math.sin(phi) * Math.sin(theta) * r;
+    let x = bx + Math.sin(phi) * Math.cos(theta) * r;
+    let y = by + Math.cos(phi) * r * 0.62;
+    let z = bz + Math.sin(phi) * Math.sin(theta) * r;
 
-    // Subtle gravitational pull toward first documented funder (preserves cluster identity while showing real links)
+    // Subtle thematic pull toward documented primary funder
     const primaryFunder = p.funders?.[0];
     const fPos = primaryFunder ? funderPosByName.get(primaryFunder.name.toLowerCase()) : undefined;
     if (fPos) {
-      x = x * 0.78 + fPos.x * 0.22;
-      y = y * 0.78 + fPos.y * 0.22;
-      z = z * 0.78 + fPos.z * 0.22;
+      x = x * 0.84 + fPos.x * 0.16;
+      y = y * 0.84 + fPos.y * 0.16;
+      z = z * 0.84 + fPos.z * 0.16;
     }
 
     const pos: Vec3 = { x, y, z };
@@ -311,93 +290,105 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
 
     const amtNum = p.amount !== null && p.amount !== undefined && p.amount !== '' ? Number(p.amount) : null;
     const validAmt = amtNum && Number.isFinite(amtNum) && amtNum > 0 ? amtNum : null;
-    const size = logSize(validAmt, 0.24, 0.92, 0.28);
+    const size = logSize(validAmt, 0.28, 0.9, 0.31);
 
-    projects.push({
+    const projNode: UniverseNodeRecord = {
       id: p.id,
       kind: 'project',
       label: p.title,
-      subtitle: `${p.discipline || 'Unclassified'} · ${p.status || 'unknown'} · ${p.provider || 'Source'}`,
+      subtitle: `${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel} (${classification.basis}) · ${p.status || 'unknown'}`,
       pos,
       size,
-      clusterId: sec.id,
-      discipline: p.discipline || 'Unclassified',
+      clusterId: classification.primaryId,
+      discipline: p.discipline || DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      classification,
       amount: validAmt,
       currency: p.currency || null,
-      searchText: p._search,
+      searchText: `${p._search} ${classification.mix.map((m) => m.label).join(' ')}`.toLowerCase(),
       entity: { kind: 'project', item: p },
-    });
+    };
+    projects.push(projNode);
+    if (validAmt && validAmt > 400_000) {
+      pushMultiSegments(projNode, size * 1.45);
+    }
 
     if (primaryFunder && fPos) {
       const fId = funderIdByName.get(primaryFunder.name.toLowerCase()) || primaryFunder.name;
-      const strength = validAmt ? Math.min(1, Math.max(0.2, Math.log10(Math.max(10_000, validAmt)) / 7)) : 0.22;
+      const strength = validAmt ? Math.min(1, Math.max(0.22, Math.log10(Math.max(10_000, validAmt)) / 7)) : 0.25;
       fundingEdges.push({
         from: fPos,
         to: pos,
         funderId: fId,
         projectId: p.id,
         strength,
+        color: classification.primaryColor,
       });
     }
   });
 
-  // 3. Place ALL 3,827 source-linked Scientists at the weighted centroid of their linked projects
+  // 3. Scientists (Stylized 3D human sculptures positioned at the centroid of their actual projects)
   const scientists: UniverseNodeRecord[] = [];
   const scientistEdges: UniverseLayout['edges']['scientist'] = [];
 
   dataset.scientists.forEach((s: ScientistEntity) => {
     const rng = mulberry32(hashString(s.id));
+    const classification = classifyDisciplines([...s.disciplines, ...s.topics], s.name, s.id);
+
     let sx = 0, sy = 0, sz = 0, count = 0;
-    let firstProjId = '';
     for (const pid of s.projectIds) {
       const pp = projectPosById.get(pid);
       if (pp) {
-        if (!firstProjId) firstProjId = pid;
         sx += pp.x;
         sy += pp.y;
         sz += pp.z;
         count += 1;
       }
     }
-    const base = count > 0 ? { x: sx / count, y: sy / count, z: sz / count } : { x: 0, y: 0, z: 0 };
-    const jitter = 2.6 + rng() * 3.8;
+    const base = count > 0 ? { x: sx / count, y: sy / count, z: sz / count } : clusterById.get(classification.primaryId)!.center;
+    const jitter = 2.4 + rng() * 3.6;
     const ang = rng() * Math.PI * 2;
     const pos: Vec3 = {
       x: base.x + Math.cos(ang) * jitter,
-      y: base.y + (rng() - 0.5) * 4.2,
+      y: base.y + (rng() - 0.5) * 3.4,
       z: base.z + Math.sin(ang) * jitter,
     };
 
-    const size = Math.max(0.24, Math.min(0.68, 0.22 + Math.log10(1 + s.projectIds.length) * 0.26));
-    scientists.push({
+    const size = Math.max(0.36, Math.min(0.86, 0.34 + Math.log10(1 + s.projectIds.length) * 0.28));
+    disciplineCounts[classification.primaryId] += 1;
+
+    const sNode: UniverseNodeRecord = {
       id: s.id,
       kind: 'scientist',
       label: s.name,
-      subtitle: `${s.projectIds.length} sample grant${s.projectIds.length === 1 ? '' : 's'} · ${s.orgs[0] || 'Public record'}`,
+      subtitle: `${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel} · ${s.projectIds.length} grant${s.projectIds.length === 1 ? '' : 's'}`,
       pos,
       size,
-      clusterId: s.disciplines[0] ? assignSector(s.disciplines[0]).id : 'unclassified',
-      discipline: s.disciplines[0] || 'Unclassified',
+      clusterId: classification.primaryId,
+      discipline: DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      classification,
       amount: null,
       currency: null,
-      searchText: s._search,
+      searchText: `${s._search} ${classification.mix.map((m) => m.label).join(' ')}`.toLowerCase(),
       entity: { kind: 'scientist', item: s },
-    });
+    };
+    scientists.push(sNode);
 
     for (const pid of s.projectIds.slice(0, 3)) {
       const pp = projectPosById.get(pid);
       if (pp) {
-        scientistEdges.push({ from: pos, to: pp, scientistId: s.id, projectId: pid });
+        scientistEdges.push({ from: pos, to: pp, scientistId: s.id, projectId: pid, color: classification.primaryColor });
       }
     }
   });
 
-  // 4. Place ALL 1,439 Research Institutions near their linked projects
+  // 4. Research Organizations & Universities (Cubes positioned near linked projects)
   const institutions: UniverseNodeRecord[] = [];
   const institutionEdges: UniverseLayout['edges']['institution'] = [];
 
   dataset.organizations.forEach((o: OrganizationEntity) => {
     const rng = mulberry32(hashString(o.id));
+    const classification = classifyDisciplines(o.disciplines, o.name, o.id);
+
     let ox = 0, oy = 0, oz = 0, count = 0;
     for (const pid of o.projectIds.slice(0, 12)) {
       const pp = projectPosById.get(pid);
@@ -408,77 +399,88 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
         count += 1;
       }
     }
-    const base = count > 0 ? { x: ox / count, y: oy / count, z: oz / count } : { x: 0, y: 0, z: 0 };
+    const base = count > 0 ? { x: ox / count, y: oy / count, z: oz / count } : clusterById.get(classification.primaryId)!.center;
     const pos: Vec3 = {
-      x: base.x + (rng() - 0.5) * 9,
-      y: base.y + (rng() - 0.5) * 7 + 4.5,
-      z: base.z + (rng() - 0.5) * 9,
+      x: base.x + (rng() - 0.5) * 8,
+      y: base.y + (rng() - 0.5) * 6 + 5.2,
+      z: base.z + (rng() - 0.5) * 8,
     };
-    const size = Math.max(0.32, Math.min(1.05, 0.28 + Math.log10(1 + o.projectIds.length) * 0.34));
-    institutions.push({
+    const size = Math.max(0.4, Math.min(1.15, 0.36 + Math.log10(1 + o.projectIds.length) * 0.36));
+    disciplineCounts[classification.primaryId] += 1;
+
+    const oNode: UniverseNodeRecord = {
       id: o.id,
       kind: 'institution',
       label: o.name,
-      subtitle: `${o.projectIds.length} sample grants · ${o.scientistIds.length} researchers`,
+      subtitle: `${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel} · ${o.projectIds.length} grants`,
       pos,
       size,
-      clusterId: o.disciplines[0] ? assignSector(o.disciplines[0]).id : 'unclassified',
-      discipline: o.disciplines[0] || 'Multi-domain',
+      clusterId: classification.primaryId,
+      discipline: DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      classification,
       amount: null,
       currency: null,
-      searchText: o._search,
+      searchText: `${o._search} ${classification.mix.map((m) => m.label).join(' ')}`.toLowerCase(),
       entity: { kind: 'organization', item: o },
-    });
+    };
+    institutions.push(oNode);
+    if (o.projectIds.length >= 6) {
+      pushMultiSegments(oNode, size * 1.45);
+    }
 
     for (const pid of o.projectIds.slice(0, 2)) {
       const pp = projectPosById.get(pid);
       if (pp) {
-        institutionEdges.push({ from: pos, to: pp, orgId: o.id, projectId: pid });
+        institutionEdges.push({ from: pos, to: pp, orgId: o.id, projectId: pid, color: classification.primaryColor });
       }
     }
   });
 
-  // 5. Place ALL 1,172 Grants.gov Funding Opportunities orbiting their agency nodes
+  // 5. Open Funding Opportunities (Luminous Rings orbiting their agency + discipline cluster)
   const opportunities: UniverseNodeRecord[] = [];
   const opportunityEdges: UniverseLayout['edges']['opportunity'] = [];
 
   dataset.opportunities.forEach((opp: AsehOpportunity) => {
     const rng = mulberry32(hashString(opp.id));
     const agencyName = opp.funders?.[0]?.name || opp.provider || 'Unattributed agency';
+    const classification = classifyDisciplines([], `${opp.title} ${opp.summary || ''}`, opp.id);
     const fPos = funderPosByName.get(agencyName.toLowerCase());
-    const sec = assignSector(undefined, `${opp.title} ${opp.summary || ''}`);
-    const cluster = clusterById.get(sec.id)!;
+    const cl = clusterById.get(classification.primaryId)!;
 
-    const anchor = fPos || {
-      x: cluster.center.x * 0.6,
-      y: cluster.center.y + 18,
-      z: cluster.center.z * 0.6,
-    };
+    const anchor = fPos
+      ? {
+          x: fPos.x * 0.55 + cl.center.x * 0.45,
+          y: fPos.y * 0.5 + cl.center.y * 0.5 + 8,
+          z: fPos.z * 0.55 + cl.center.z * 0.45,
+        }
+      : { x: cl.center.x * 0.72, y: cl.center.y + 14, z: cl.center.z * 0.72 };
 
-    const r = 4 + rng() * 11;
+    const r = 3 + rng() * 9.5;
     const ang = rng() * Math.PI * 2;
     const pos: Vec3 = {
       x: anchor.x + Math.cos(ang) * r,
-      y: anchor.y + 3 + (rng() - 0.35) * 9,
+      y: anchor.y + (rng() - 0.35) * 8,
       z: anchor.z + Math.sin(ang) * r,
     };
 
     const maxNum = opp.max !== null && opp.max !== undefined && opp.max !== '' ? Number(opp.max) : null;
     const validAmt = maxNum && Number.isFinite(maxNum) && maxNum > 0 ? maxNum : null;
-    const size = logSize(validAmt, 0.3, 0.85, 0.32);
+    const size = logSize(validAmt, 0.34, 0.9, 0.36);
+    disciplineCounts[classification.primaryId] += 1;
 
     opportunities.push({
       id: opp.id,
       kind: 'opportunity',
       label: opp.title,
-      subtitle: `${agencyName} · ${opp.status?.replaceAll('_', ' ') || 'unverified'}`,
+      subtitle: `${agencyName} · ${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel} (${classification.basis})`,
       pos,
       size,
-      clusterId: sec.id,
-      discipline: sec.label,
+      clusterId: classification.primaryId,
+      discipline: DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      classification,
       amount: validAmt,
       currency: opp.currency || null,
-      searchText: opp._search,
+      searchText: `${opp._search} ${classification.mix.map((m) => m.label).join(' ')}`.toLowerCase(),
       entity: { kind: 'opportunity', item: opp },
     });
 
@@ -488,6 +490,7 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
         to: pos,
         funderId: funderIdByName.get(agencyName.toLowerCase()) || agencyName,
         oppId: opp.id,
+        color: classification.primaryColor,
       });
     }
   });
@@ -499,6 +502,7 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     scientists,
     institutions,
     opportunities,
+    multiSegments,
     edges: {
       funding: fundingEdges,
       scientist: scientistEdges,
@@ -514,6 +518,13 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
       institution: institutions.length,
       opportunity: opportunities.length,
     },
+    disciplineCounts,
+    classificationStats: {
+      observedProjects,
+      inferredProjects,
+      missingProjects,
+      multidisciplinaryNodes,
+    },
   };
 
   cachedLayout = { snapshot: dataset.snapshot, layout };
@@ -525,22 +536,23 @@ export function buildQuestionPositions(
   clusters: UniverseCluster[]
 ): UniverseNodeRecord[] {
   return questions.map((q, idx) => {
-    const sec = assignSector(q.disciplines[0], `${q.title} ${q.keywords.join(' ')}`);
-    const c = clusters.find((x) => x.id === sec.id) || clusters[0];
+    const classification = classifyDisciplines(q.disciplines, `${q.title} ${q.keywords.join(' ')}`, q.id);
+    const c = clusters.find((x) => x.id === classification.primaryId) || clusters[0];
     const ang = (idx * 2.1) % (Math.PI * 2);
     return {
       id: q.id,
       kind: 'question',
       label: q.title,
-      subtitle: `Local question · ${q.keywords.slice(0, 3).join(', ') || 'Proposal'}`,
+      subtitle: `Local proposal · ${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel}`,
       pos: {
-        x: c.center.x * 0.72 + Math.cos(ang) * 9,
+        x: c.center.x * 0.72 + Math.cos(ang) * 8,
         y: c.center.y + 18 + (idx % 3) * 3.5,
-        z: c.center.z * 0.72 + Math.sin(ang) * 9,
+        z: c.center.z * 0.72 + Math.sin(ang) * 8,
       },
-      size: 1.05,
+      size: 1.0,
       clusterId: c.id,
-      discipline: q.disciplines[0] || sec.label,
+      discipline: c.shortLabel,
+      classification,
       amount: q.estimatedBudget ?? null,
       currency: q.currency ?? null,
       searchText: `${q.title} ${q.description} ${q.keywords.join(' ')}`.toLowerCase(),
