@@ -117,7 +117,7 @@ export const DISCIPLINES: DisciplineDef[] = [
     shortLabel: 'Arts & Humanities',
     color: '#D946EF',
     shades: ['#E879F9', '#D946EF', '#B928CF'],
-    match: /art\b|arts\b|humanit|history|historical|archaeol|heritage|cultur|literat|philos|linguist|language|music|film|design|museum|theolog|religion|media studies|creative|classic|theatre|visual/i,
+    match: /art\b|arts\b|humanit|history|historical|arch(?:ae|e|ea)ol|heritage|cultur|literat|philos|linguist|language|music|film|design|museum|theolog|religion|media studies|creative|classic|theatre|visual/i,
     angle: 5.5,
     elev: 0.24,
     radius: 54,

@@ -262,11 +262,11 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     const preview = runUniverseNlSearch(clean, layout, dataset);
     if (preview) {
       const kinds = preview.parsed.entityKinds;
-      if (kinds.includes('opportunity') && !layers.opportunities) onToggleLayer('opportunities');
+      if ((kinds.includes('opportunity') || (!kinds.length && preview.matchCounts.opportunity)) && !layers.opportunities) onToggleLayer('opportunities');
       if (kinds.includes('scientist') && !layers.scientists) onToggleLayer('scientists');
       if (kinds.includes('institution') && !layers.institutions) onToggleLayer('institutions');
       if (kinds.includes('funder') && !layers.funders) onToggleLayer('funders');
-      if (kinds.includes('project') && !layers.projects) onToggleLayer('projects');
+      if ((kinds.includes('project') || (!kinds.length && preview.matchCounts.project)) && !layers.projects) onToggleLayer('projects');
       if (preview.centroid) {
         seqRef.current += 1;
         setFlyToCommand({ seq: seqRef.current, pos: preview.centroid });
@@ -569,6 +569,11 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <span className="font-mono text-[#86EFAC] font-medium tabular-nums">
                 {nlResult.matchCount.toLocaleString('en-US')} match{nlResult.matchCount === 1 ? '' : 'es'}
+              </span>
+              <span className="text-[#9BB0CB]">
+                {Object.entries(nlResult.matchCounts).map(([kind, count]) =>
+                  `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'calls' : kind === 'institution' ? 'orgs' : kind + 's'}`
+                ).join(' · ')} in loaded data
               </span>
               {nlResult.contextCount > 0 && (
                 <span className="font-mono text-[#7A8EA8] tabular-nums">

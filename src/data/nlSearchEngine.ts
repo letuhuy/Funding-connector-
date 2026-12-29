@@ -41,6 +41,7 @@ export interface NlSearchResult {
   reasonById: Map<string, string>;
   needsVerificationIds: Set<string>;
   matchCount: number;
+  matchCounts: Partial<Record<UniverseNodeKind, number>>;
   contextCount: number;
   centroid: { x: number; y: number; z: number } | null;
   engineLabel: string;
@@ -67,13 +68,16 @@ const STOP_WORDS = new Set([
   'area', 'areas', 'project', 'projects', 'grant', 'grants', 'funding', 'opportunity',
   'opportunities', 'agency', 'agencies', 'foundation', 'foundations', 'organization',
   'organizations', 'university', 'universities', 'scientist', 'scientists', 'researcher',
-  'researchers', 'call', 'calls', 'program', 'programs', 'philanthropic', 'european', 'canada',
+  'researchers', 'awards', 'award', 'studies', 'study', 'funders', 'funder', 'institutions', 'institution', 'organisations', 'organisation', 'investigators', 'investigator', 'call', 'calls', 'program', 'programs', 'philanthropic', 'european', 'canada',
   'canadian', 'american', 'british', 'uk', 'us', 'usa', 'days', 'months', 'years', 'usd', 'eur',
   'gbp', 'are', 'who', 'where', 'what', 'which', 'how', 'can', 'their', 'they',
 ]);
 
 // Domain semantic synonym clusters for zero-cost client-side concept expansion
 const CONCEPT_CLUSTERS: Record<string, string[]> = {
+  // Specific related concepts; avoid general words like history, culture or excavation
+  // which would also retrieve unrelated humanities and construction projects.
+  archaeol: ['archaeol', 'prehistor', 'paleolith', 'mesolith', 'neolith', 'chalcolith', 'bronze age', 'iron age', 'ancient dna', 'archaeological excavation', 'material culture', 'lithic assemblage', 'radiocarbon dating', 'ancient pottery', 'ancient settlement'],
   evolutionary: ['evolution', 'adaptive', 'phylogen', 'natural selection', 'evolutionary', 'darwin'],
   medicine: ['medical', 'health', 'clinical', 'disease', 'biomed', 'patholog', 'patient', 'therapy'],
   behaviour: ['behavior', 'behaviour', 'behavioral', 'behavioural', 'psychology', 'cognition', 'social', 'decision'],
@@ -95,6 +99,25 @@ const CONCEPT_CLUSTERS: Record<string, string[]> = {
   computational: ['computational', 'bioinformatics', 'algorithm', 'simulation', 'modeling', 'modelling', 'systems biology', 'machine learning', 'data'],
   collaboration: ['collaboration', 'international', 'consortium', 'partnership', 'network', 'joint', 'multi-institution', 'global'],
 };
+
+// Canonicalize common spelling variants and word families consistently in both
+// the query and records. Archaeology's spelling variants and adjectival forms
+// share a root, including compound words like bioarchaeology.
+function normalizeTopicText(value: string): string {
+  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/arch(?:ae|e|ea)ol[a-z]*/g, 'archaeol')
+    .replace(/palaeo/g, 'paleo')
+    .replace(/tumour/g, 'tumor')
+    .replace(/behaviour/g, 'behavior')
+    .replace(/modelling/g, 'modeling')
+    .replace(/\s+/g, ' ');
+}
+
+function containsTopic(text: string, term: string): boolean {
+  // Short terms (e.g. AI) must not match substrings like 'available'.
+  if (term.length <= 3) return new RegExp('\\b' + term.replace(/[^a-z0-9]/g, '') + '\\b', 'i').test(text);
+  return text.includes(term);
+}
 
 const GEO_LEXICON: Array<{ label: string; trigger: RegExp; matchTerms: string[] }> = [
   {
@@ -156,23 +179,23 @@ export function inferRegionFromRecord(provider: string | undefined, name: string
 
 export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFilterOverrides): ParsedNlConstraints {
   const q = rawQuery.trim();
-  const ql = q.toLowerCase();
+  const ql = normalizeTopicText(q);
 
   // 1. Entity types
   const entityKinds: UniverseNodeKind[] = [];
   if (/\b(opportunit|call|rfp|solicit|open grant|grants? (exceeding|over|under|clos|for|suitable))/i.test(q) || /\bfunding opportunities\b/i.test(q)) {
     entityKinds.push('opportunity');
   }
-  if (/\b(foundation|philanthrop|funder|donor|agency|agencies|trust)\b/i.test(q)) {
+  if (/\b(foundations?|philanthrop(?:y|ic)|funders?|donors?|agency|agencies|trusts?)\b/i.test(q)) {
     entityKinds.push('funder');
   }
-  if (/\b(scientist|researcher|investigator|pi\b|scholar|author|professor|people)\b/i.test(q)) {
+  if (/\b(scientists?|researchers?|investigators?|pi|scholars?|authors?|professors?|people)\b/i.test(q)) {
     entityKinds.push('scientist');
   }
-  if (/\b(organization|organisation|university|universities|institute|institution|college|lab|labs|center|centre)\b/i.test(q)) {
+  if (/\b(organi[sz]ations?|university|universities|institutes?|institutions?|colleges?|labs?|centers?|centres?)\b/i.test(q)) {
     entityKinds.push('institution');
   }
-  if (/\b(project|award|funded grant|study|studies)\b/i.test(q)) {
+  if (/\b(projects?|awards?|funded grants?|study|studies)\b/i.test(q)) {
     entityKinds.push('project');
   }
   if (/\bgrants?\b/i.test(q) && !entityKinds.includes('opportunity') && !entityKinds.includes('project')) {
@@ -184,7 +207,7 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
   const disciplines: DisciplineId[] = [];
   for (const d of DISCIPLINES) {
     if (d.id === 'unclassified') continue;
-    if (d.match.test(q)) disciplines.push(d.id);
+    if (d.match.test(ql)) disciplines.push(d.id);
   }
   if (/\bchemistr|chemical\b/i.test(q) && !disciplines.includes('life_sciences')) {
     disciplines.push('life_sciences');
@@ -240,7 +263,7 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
     .replace(/[^a-z0-9\s-]/g, ' ')
     .split(/\s+/)
     .map((t) => t.trim())
-    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !/^\d+$/.test(t));
+    .filter((t) => (t.length >= 3 || t === 'ai') && !STOP_WORDS.has(t) && !/^\d+$/.test(t));
   const themeTerms = [...new Set(rawTokens)];
 
   const expandedSet = new Set<string>(themeTerms);
@@ -250,7 +273,7 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
     // Partial prefix expansion (e.g. "behavio" -> behaviour/behavior)
     if (t.length >= 5) {
       for (const [k, list] of Object.entries(CONCEPT_CLUSTERS)) {
-        if (k.startsWith(t.slice(0, 5)) || t.startsWith(k.slice(0, 5))) {
+        if (k === t || (t.length >= 5 && k.startsWith(t)) || (k.length >= 5 && t.startsWith(k))) {
           list.forEach((s) => expandedSet.add(s));
         }
       }
@@ -295,7 +318,7 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
     requireUnconventional,
     requireInterdisciplinary,
     themeTerms,
-    expandedTerms: [...expandedSet],
+    expandedTerms: [...new Set([...expandedSet].map(normalizeTopicText))],
   };
 }
 
@@ -347,22 +370,23 @@ export function runUniverseNlSearch(
     ...layout.institutions,
   ];
 
+  const topicTexts = pool.map(r => normalizeTopicText(r.searchText));
+  const queryTopic = normalizeTopicText(trimmed);
   // Document frequency approximation across theme tokens for BM25-like weighting
   const df = new Map<string, number>();
   for (const term of parsed.expandedTerms) {
     df.set(term, 0);
   }
   if (parsed.expandedTerms.length > 0) {
-    for (const r of pool) {
-      const txt = r.searchText;
+    for (const txt of topicTexts) {
       for (const term of parsed.themeTerms) {
-        if (txt.includes(term)) df.set(term, (df.get(term) || 0) + 1);
+        if (containsTopic(txt, term)) df.set(term, (df.get(term) || 0) + 1);
       }
     }
   }
   const N = pool.length || 1;
 
-  for (const rec of pool) {
+  for (const [index, rec] of pool.entries()) {
     // Hard entity kind filter when explicitly requested
     if (parsed.entityKinds.length > 0 && !parsed.entityKinds.includes(rec.kind)) continue;
 
@@ -409,19 +433,19 @@ export function runUniverseNlSearch(
     // Semantic / BM25 scoring
     let score = 0;
     const matchedReasons: string[] = [];
-    const txt = rec.searchText;
+    const txt = topicTexts[index];
 
     // Direct query phrase boost
-    if (txt.includes(trimmed.toLowerCase())) {
-      score += 45;
-      matchedReasons.push('Exact phrase match');
+    if (containsTopic(txt, queryTopic)) {
+      score += 30;
+      matchedReasons.push(rec.searchText.includes(trimmed.toLowerCase()) ? 'Exact phrase match' : 'Spelling / word-family match');
     }
 
     // Primary theme tokens (IDF weighted)
     let exactTermHits = 0;
     const hitWords: string[] = [];
     for (const term of parsed.themeTerms) {
-      if (txt.includes(term)) {
+      if (containsTopic(txt, term)) {
         const idf = Math.log(1 + (N - (df.get(term) || 0) + 0.5) / ((df.get(term) || 0) + 0.5));
         score += 12 + Math.min(20, idf * 4.5);
         exactTermHits += 1;
@@ -431,15 +455,17 @@ export function runUniverseNlSearch(
     if (hitWords.length > 0) matchedReasons.push(`Matches: ${hitWords.join(', ')}`);
 
     // Semantic expanded concepts
+    const relatedHits: string[] = [];
     let conceptHits = 0;
     for (const term of parsed.expandedTerms) {
       if (parsed.themeTerms.includes(term)) continue;
-      if (txt.includes(term)) {
+      if (containsTopic(txt, term)) {
         score += 6;
         conceptHits += 1;
+        if (relatedHits.length < 4) relatedHits.push(term);
       }
     }
-    if (conceptHits > 0) matchedReasons.push(`Related concepts (${conceptHits})`);
+    if (conceptHits > 0) matchedReasons.push(`Related concepts: ${relatedHits.join(', ')}`);
 
     // Discipline boost
     if (parsed.disciplines.length > 0) {
@@ -448,9 +474,7 @@ export function runUniverseNlSearch(
       );
       if (discHit.length > 0) {
         score += 18 * discHit.length;
-      } else if (parsed.themeTerms.length > 0 && exactTermHits === 0) {
-        continue;
-      }
+      } // Discipline classification is a ranking signal, not an exclusion for relevant text.
     }
 
     // Require textual relevance when user provided specific thematic terms
@@ -481,9 +505,13 @@ export function runUniverseNlSearch(
     reasonById.set(rec.id, matchedReasons.join(' · ') || 'Matches structured filter');
   }
 
-  // Keep top direct matches sorted by relevance (cap huge generic lists gracefully while preserving stats)
+  // Keep all direct matches available to both the graph and paginated text view.
   const rankedIds = [...directMatchIds].sort((a, b) => (scoreById.get(b) || 0) - (scoreById.get(a) || 0));
-  const keptDirect = new Set(rankedIds.slice(0, 600));
+  const keptDirect = directMatchIds;
+  const matchCounts: Partial<Record<UniverseNodeKind, number>> = {};
+  for (const r of pool) {
+    if (keptDirect.has(r.id)) matchCounts[r.kind] = (matchCounts[r.kind] || 0) + 1;
+  }
 
   // Build contextual neighbors (e.g., funders of matched calls, scientists/orgs linked to matched projects)
   for (const e of layout.edges.funding) {
@@ -530,8 +558,9 @@ export function runUniverseNlSearch(
     reasonById,
     needsVerificationIds,
     matchCount: directMatchIds.size,
+    matchCounts,
     contextCount: contextualIds.size,
     centroid: cnt > 0 ? { x: cx / cnt, y: cy / cnt, z: cz / cnt } : null,
-    engineLabel: 'On-device Hybrid Search (BM25 + Concept Vectors · $0 / private)',
+    engineLabel: 'On-device keyword and related-concept search ($0 / private)',
   };
 }
