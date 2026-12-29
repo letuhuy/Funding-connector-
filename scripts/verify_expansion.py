@@ -6,7 +6,9 @@ m=json.loads((p/'manifest.json').read_text()); ids=set(); counts=collections.Cou
 for b in m['batches']:
     data=(p/b['path']).read_bytes()
     assert len(data)==b['bytes'] and hashlib.sha256(data).hexdigest()==b['sha256']
-    rows=json.loads(gzip.decompress(data)); assert len(rows)==b['count']
+    decoded=gzip.decompress(data)
+    assert len(decoded)==b['decodedBytes'] and hashlib.sha256(decoded).hexdigest()==b['decodedSha256']
+    rows=json.loads(decoded); assert len(rows)==b['count']
     if b['overview']:
         overview={r['id'] for r in rows}
         assert len(overview)==len(rows)

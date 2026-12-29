@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
+let decodeGzip = false;
 import { loadAsehDataset, mergeProjects } from '../src/data/asehLoader.ts';
 globalThis.fetch = async (url) => {
   if (!url.startsWith('./')) throw Error('Unexpected external request');
-  try { return new Response(await readFile(new URL('../public/'+url.slice(2),import.meta.url))); }
+  try { const bytes = await readFile(new URL('../public/'+url.slice(2),import.meta.url)); return new Response(decodeGzip && url.endsWith('.json.gz') ? gunzipSync(bytes) : bytes); }
   catch { return new Response(null,{status:404}); }
 };
 const d = await loadAsehDataset();
@@ -16,6 +18,7 @@ assert(d.projects.some(p=>p.sourceId && p.provider==='NIH'));
 assert(d.projects.some(p=>p.sourceId && p.provider==='CORDIS'));
 assert.equal(d.projectById.size,d.projects.length);
 const page=d.expansion.batches.find(b=>b.id.startsWith('nih-'));
+decodeGzip=true;
 const other=await loadAsehDataset(undefined,page.id);
 assert.equal(other.activeBatch,page.id);
 assert.equal(other.opportunities.length,1172);

@@ -33,7 +33,7 @@ def export(archive, output):
             payload=json.dumps(rows,ensure_ascii=False,separators=(',',':')).encode()
             data=gzip.compress(payload,compresslevel=9,mtime=0)
             path=f'{id}.json.gz'; (output/path).write_bytes(data)
-            entries.append(dict(id=id,label=label,path=path,count=len(rows),bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),overview=overview_flag))
+            entries.append(dict(id=id,label=label,path=path,count=len(rows),bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),overview=overview_flag,decodedBytes=len(payload),decodedSha256=hashlib.sha256(payload).hexdigest()))
         query='''select p.*,e.name,e.url,s.provider from projects p join entities e on e.id=p.id
                   join sources s on s.id=p.source_id order by s.provider, p.year, p.id'''
         for (provider,year), group in groupby(c.execute(query),lambda r:(r['provider'],r['year'])):

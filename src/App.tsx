@@ -32,6 +32,7 @@ export default function App() {
   const [dataset, setDataset] = useState<AsehDataset | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
+  const [datasetPanelOpen, setDatasetPanelOpen] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -288,9 +289,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#060A13] text-[#E7ECF2]">
+    <div className={`flex flex-col bg-[#060A13] text-[#E7ECF2] ${view === 'universe' ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
       {/* Minimal Top Navigation Bar (zero backdrop-blur over WebGL) */}
-      <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 flex items-center justify-between gap-6 border-b bg-[#060A13] border-[#1A2538] text-[#E7ECF2]">
+      <header className="sticky top-0 z-30 h-14 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-6 border-b bg-[#060A13] border-[#1A2538] text-[#E7ECF2]">
         <button
           type="button"
           onClick={() => setView('universe')}
@@ -357,11 +358,21 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-h-0">
+      <main className={`flex-1 flex flex-col min-h-0 ${view === 'universe' ? 'overflow-hidden' : ''}`}>
         {view === 'universe' && (
-          <div className="flex-1 min-h-[560px] flex flex-col">
+          <div className="flex-1 min-h-0 flex flex-col">
             {dataset.expansion && (
-              <div className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#1A2538] text-[11px] text-[#8EA2BF]">
+              <div className="shrink-0 border-b border-[#1A2538] text-[11px] text-[#8EA2BF]">
+                <button type="button" aria-expanded={datasetPanelOpen} aria-controls="dataset-details"
+                  onClick={() => setDatasetPanelOpen(open => !open)}
+                  className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101928]">
+                  <span className="min-w-0 truncate">
+                    Dataset · {batchLoading ? 'Loading…' : dataset.expansion.batches.find(b => b.id === dataset.activeBatch)?.label || 'International overview'}
+                  </span>
+                  <span className="shrink-0 text-[#E7ECF2]">{dataset.projects.length.toLocaleString()} projects · {datasetPanelOpen ? '−' : '+'}</span>
+                </button>
+                {datasetPanelOpen && (
+                  <div id="dataset-details" className="px-3 pb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <label className="flex items-center gap-2">
                   <span>Dataset</span>
                   <select aria-label="International project batch" disabled={batchLoading} value={dataset.activeBatch}
@@ -375,12 +386,14 @@ export default function App() {
                     ))}
                   </select>
                 </label>
-                <span>{batchLoading ? 'Loading selected batch…' : `${dataset.projects.length.toLocaleString()} projects loaded · ${dataset.expansion.counts.project.toLocaleString()} international records available`}</span>
-                <span>Partial expansion: NIH + CORDIS · search covers loaded batch + baseline</span>
-                {batchError && <span role="alert" className="text-red-400">{batchError}</span>}
+                    <span>{dataset.expansion.counts.project.toLocaleString()} international records available</span>
+                    <span>Partial expansion: NIH + CORDIS · search covers loaded batch + baseline</span>
+                  </div>
+                )}
+                {batchError && <span role="alert" className="block px-3 pb-1 text-red-400">{batchError}</span>}
               </div>
             )}
-            <div className="flex-1 h-[calc(100vh-108px)] min-h-[500px]">
+            <div className="flex-1 min-h-0 relative">
             <UniverseStage
               dataset={dataset}
               localQuestions={localQuestions}

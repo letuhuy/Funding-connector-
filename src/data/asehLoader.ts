@@ -101,13 +101,18 @@ export async function loadAsehDataset(
       const batchRes = await fetch(`./expansion/${batch.path}`);
       if (!batchRes.ok) throw new Error(`Expansion batch unavailable (HTTP ${batchRes.status})`);
       const bytes = new Uint8Array(await batchRes.arrayBuffer());
-      if (bytes.length !== batch.bytes) throw new Error('Expansion batch size mismatch.');
+      // Some static servers label .gz responses Content-Encoding: gzip; fetch then
+      // returns the already-decoded JSON. Validate the correct representation.
+      const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+      const expectedBytes = compressed ? batch.bytes : batch.decodedBytes;
+      const expectedHash = compressed ? batch.sha256 : batch.decodedSha256;
+      if (bytes.length !== expectedBytes) throw new Error('Expansion batch size mismatch.');
       if (globalThis.crypto?.subtle) {
         const digest = await crypto.subtle.digest('SHA-256', bytes);
         const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
-        if (hex !== batch.sha256) throw new Error('Expansion batch checksum mismatch.');
+        if (hex !== expectedHash) throw new Error('Expansion batch checksum mismatch.');
       }
-      const expanded = JSON.parse(await inflateGzip(bytes));
+      const expanded = JSON.parse(compressed ? await inflateGzip(bytes) : new TextDecoder().decode(bytes));
       if (!Array.isArray(expanded) || expanded.length !== batch.count) throw new Error('Expansion batch count mismatch.');
       raw.projects = mergeProjects(raw.projects || [], expanded);
       onProgress?.(90, 'Indexing projects, opportunities, and relationships…');
