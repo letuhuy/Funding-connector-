@@ -20,6 +20,7 @@ import type {
 import {
   buildQuestionPositions,
   buildUniverseLayout,
+  type UniverseDisplayStats,
   type UniverseNodeKind,
   type UniverseNodeRecord,
   type Vec3,
@@ -78,6 +79,7 @@ interface UniverseStageProps {
   webglSupported: boolean;
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
+  onDisplayStatsChange?: (stats: UniverseDisplayStats) => void;
 }
 
 function getSelectedId(entity: SelectedEntity | null): string | null {
@@ -117,8 +119,40 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   webglSupported,
   reducedMotion,
   onToggleReducedMotion,
+  onDisplayStatsChange,
 }) => {
-  const layout = useMemo(() => buildUniverseLayout(dataset), [dataset]);
+  const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+  const maxRenderedProjects = isCompactViewport ? 2600 : 6500;
+  const maxRenderedOrgs = isCompactViewport ? 1400 : 3500;
+
+  // Natural Language Search State (persisted seamlessly across coverage slider changes & all 3 views!)
+  const [nlDraft, setNlDraft] = useState('');
+  const [nlQuery, setNlQuery] = useState('');
+  const [nlOverrides, setNlOverrides] = useState<SearchFilterOverrides>({});
+  const [searchHideUnrelated, setSearchHideUnrelated] = useState(false);
+  const [searchBarOpen, setSearchBarOpen] = useState(true);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const selectedEntityId = getSelectedId(selectedEntity);
+  const priorityIds = useMemo(() => {
+    if (!selectedEntityId) return undefined;
+    return new Set<string>([selectedEntityId]);
+  }, [selectedEntityId]);
+
+  const layout = useMemo(
+    () =>
+      buildUniverseLayout(dataset, {
+        maxRenderedProjects,
+        maxRenderedOrgs,
+        priorityIds,
+      }),
+    [dataset, maxRenderedProjects, maxRenderedOrgs, priorityIds]
+  );
+
+  useEffect(() => {
+    onDisplayStatsChange?.(layout.displayStats);
+  }, [layout.displayStats, onDisplayStatsChange]);
+
   const questionNodes = useMemo(
     () => buildQuestionPositions(localQuestions, layout.clusters),
     [localQuestions, layout.clusters]
@@ -209,69 +243,147 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     try { localStorage.setItem(STORAGE_KEYS.legendOpen, String(legendOpen)); } catch {}
   }, [legendOpen]);
 
-  // Natural Language Search State (persisted in-memory across all 3 views!)
-  const [nlDraft, setNlDraft] = useState('');
-  const [nlQuery, setNlQuery] = useState('');
-  const [nlOverrides, setNlOverrides] = useState<SearchFilterOverrides>({});
-  const [searchHideUnrelated, setSearchHideUnrelated] = useState(false);
-  const [searchBarOpen, setSearchBarOpen] = useState(true);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-
-  // Optional on-device semantic mode. Keyword results are always available immediately.
+  // Optional on-device Potion 8M semantic search with INCREMENTAL indexing as coverage grows.
+  // Designed around a clean search-scope interface (`loaded_subset` vs. future `full_archive`).
   const [semanticEnabled, setSemanticEnabled] = useState(false);
   const [semanticStatus, setSemanticStatus] = useState('');
-  const [semanticResult, setSemanticResult] = useState<{query:string;dataset:AsehDataset;scores:Map<string,number>}|null>(null);
-  const semanticWorker = useRef<{worker:Worker;dataset:AsehDataset}|null>(null);
+  const [semanticMeta, setSemanticMeta] = useState<{ indexed: number; total: number; capped: boolean } | null>(null);
+  const [semanticResult, setSemanticResult] = useState<{ query: string; dataset: AsehDataset; scores: Map<string, number> } | null>(null);
+  const semanticWorker = useRef<Worker | null>(null);
+  const sentDocIdsRef = useRef<Set<string>>(new Set());
   const semanticSeq = useRef(0);
-  useEffect(() => () => { semanticWorker.current?.worker.terminate(); semanticWorker.current=null; }, []);
+  const MAX_SEMANTIC_DOCS = isCompactViewport ? 24_000 : 60_000;
+
+  useEffect(() => () => {
+    semanticWorker.current?.terminate();
+    semanticWorker.current = null;
+    sentDocIdsRef.current.clear();
+  }, []);
+
   useEffect(() => {
-    const requestId=++semanticSeq.current;
-    setSemanticResult(null);
+    const requestId = ++semanticSeq.current;
     if (!semanticEnabled || !nlQuery.trim()) {
+      setSemanticResult(null);
       setSemanticStatus('');
-      if (!semanticEnabled) {semanticWorker.current?.worker.terminate();semanticWorker.current=null;}
+      setSemanticMeta(null);
+      if (!semanticEnabled) {
+        semanticWorker.current?.terminate();
+        semanticWorker.current = null;
+        sentDocIdsRef.current.clear();
+      }
       return;
     }
-    let docs:SemanticDocument[]|undefined;
-    if (semanticWorker.current?.dataset!==dataset) {
-      semanticWorker.current?.worker.terminate();
+
+    if (!semanticWorker.current) {
       try {
-        const worker=new Worker(new URL('../data/semanticSearch.worker.ts',import.meta.url),{type:'module'});
-        semanticWorker.current={worker,dataset};
+        semanticWorker.current = new Worker(new URL('../data/semanticSearch.worker.ts', import.meta.url), { type: 'module' });
+        sentDocIdsRef.current.clear();
       } catch {
-        semanticWorker.current=null;
+        semanticWorker.current = null;
         setSemanticStatus('AI unavailable · keyword results');
         return;
       }
-      docs=[
-        ...dataset.projects.map(p=>({id:p.id,kind:'project' as const,text:[p.title,p.discipline,...(p.topics||[]),p.summary?.slice(0,2200)].filter(Boolean).join(' ')})),
-        ...dataset.opportunities.map(o=>({id:o.id,kind:'opportunity' as const,text:[o.title,o.summary?.slice(0,2200)].filter(Boolean).join(' ')})),
-      ];
     }
-    const worker=semanticWorker.current!.worker;
-    setSemanticStatus('AI preparing · keyword results available');
-    worker.onmessage=(event:MessageEvent<{id:number;status:string;hits?:SemanticHit[];progress?:number}>)=>{
-      const msg=event.data;
-      if(msg.id!==semanticSeq.current)return;
-      if(msg.status==='ready'){
-        setSemanticResult({query:nlQuery,dataset,scores:new Map((msg.hits||[]).map(h=>[h.id,h.similarity]))});
-        setSemanticStatus('AI + keywords · loaded data');
-      }else if(msg.status==='error'){
+
+    // Collect only NEW docs not yet sent to the worker (incremental append!)
+    const newDocs: SemanticDocument[] = [];
+    for (let i = 0; i < dataset.projects.length; i++) {
+      const p = dataset.projects[i];
+      if (sentDocIdsRef.current.has(p.id)) continue;
+      if (sentDocIdsRef.current.size < MAX_SEMANTIC_DOCS) {
+        sentDocIdsRef.current.add(p.id);
+        newDocs.push({
+          id: p.id,
+          kind: 'project',
+          text: [p.title, p.discipline, ...(p.topics || []), p.summary?.slice(0, 1800)].filter(Boolean).join(' '),
+        });
+      }
+    }
+    for (let i = 0; i < dataset.opportunities.length; i++) {
+      const o = dataset.opportunities[i];
+      if (sentDocIdsRef.current.has(o.id)) continue;
+      if (sentDocIdsRef.current.size < MAX_SEMANTIC_DOCS) {
+        sentDocIdsRef.current.add(o.id);
+        newDocs.push({
+          id: o.id,
+          kind: 'opportunity',
+          text: [o.title, o.summary?.slice(0, 1800)].filter(Boolean).join(' '),
+        });
+      }
+    }
+
+    const worker = semanticWorker.current;
+    setSemanticStatus(newDocs.length > 0 ? 'AI updating index · keyword results ready' : 'AI searching…');
+    worker.onmessage = (
+      event: MessageEvent<{
+        id: number;
+        status: string;
+        hits?: SemanticHit[];
+        progress?: number;
+        indexedCount?: number;
+        totalDocs?: number;
+        capped?: boolean;
+      }>
+    ) => {
+      const msg = event.data;
+      if (msg.id !== semanticSeq.current) return;
+      if (msg.status === 'ready') {
+        const indexed = msg.indexedCount ?? sentDocIdsRef.current.size;
+        const total = dataset.projects.length + dataset.opportunities.length;
+        const capped = indexed < total;
+        setSemanticMeta({ indexed, total, capped });
+        setSemanticResult({
+          query: nlQuery,
+          dataset,
+          scores: new Map((msg.hits || []).map((h) => [h.id, h.similarity])),
+        });
+        setSemanticStatus(
+          capped
+            ? `AI + keywords · ${indexed.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} indexed`
+            : 'AI + keywords · loaded data'
+        );
+      } else if (msg.status === 'error') {
         setSemanticStatus('AI unavailable · keyword results');
         worker.terminate();
-        if(semanticWorker.current?.worker===worker)semanticWorker.current=null;
-      }else if(msg.status==='indexing')setSemanticStatus(`AI indexing ${msg.progress||0}% · keyword results available`);
-      else if(msg.status==='loading')setSemanticStatus('AI downloading local model · keyword results available');
+        if (semanticWorker.current === worker) {
+          semanticWorker.current = null;
+          sentDocIdsRef.current.clear();
+        }
+      } else if (msg.status === 'indexing') {
+        setSemanticStatus(
+          `AI indexing ${msg.progress || 0}% (${(msg.indexedCount || 0).toLocaleString('en-US')}) · keywords ready`
+        );
+      } else if (msg.status === 'loading') {
+        setSemanticStatus('AI downloading local model · keyword results available');
+      }
     };
-    worker.onerror=()=>{
-      if(requestId!==semanticSeq.current)return;
+    worker.onerror = () => {
+      if (requestId !== semanticSeq.current) return;
       setSemanticStatus('AI unavailable · keyword results');
-      worker.terminate();if(semanticWorker.current?.worker===worker)semanticWorker.current=null;
+      worker.terminate();
+      if (semanticWorker.current === worker) {
+        semanticWorker.current = null;
+        sentDocIdsRef.current.clear();
+      }
     };
-    worker.postMessage({id:requestId,query:nlQuery,docs,base:new URL('./semantic-model/',document.baseURI).href});
-    return ()=>{semanticSeq.current++;};
-  },[nlQuery,dataset,semanticEnabled]);
-  const scores=semanticEnabled && semanticResult?.query===nlQuery && semanticResult.dataset===dataset ? semanticResult.scores : undefined;
+
+    worker.postMessage({
+      id: requestId,
+      query: nlQuery,
+      mode: 'append',
+      maxDocs: MAX_SEMANTIC_DOCS,
+      docs: newDocs.length > 0 ? newDocs : undefined,
+      base: new URL('./semantic-model/', document.baseURI).href,
+    });
+    return () => {
+      semanticSeq.current++;
+    };
+  }, [nlQuery, dataset, semanticEnabled, MAX_SEMANTIC_DOCS]);
+
+  const scores =
+    semanticEnabled && semanticResult?.query === nlQuery && semanticResult.dataset === dataset
+      ? semanticResult.scores
+      : undefined;
   const nlResult = useMemo(
     () => runUniverseNlSearch(nlQuery, layout, dataset, nlOverrides, scores),
     [nlQuery, layout, dataset, nlOverrides, scores]
@@ -290,8 +402,6 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   const [isTransitioningMode, setIsTransitioningMode] = useState(false);
   const seqRef = useRef(0);
   const noopLaunch = useMemo(() => () => {}, []);
-
-  const selectedEntityId = getSelectedId(selectedEntity);
 
   const handleSwitchMode = (next: '2d' | '3d' | 'text') => {
     if (next === mode) return;
@@ -474,6 +584,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             onLaunchPerspective={noopLaunch}
             onLodChange={setLod}
             reducedMotion={reducedMotion}
+            onWebGLFallback={() => onChangeMode('2d')}
           />
         )}
         {mode === '2d' && (
@@ -629,9 +740,19 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
               <span className="text-[#9BB0CB]">
                 {Object.entries(nlResult.matchCounts).map(([kind, count]) =>
                   `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'calls' : kind === 'institution' ? 'orgs' : kind + 's'}`
-                ).join(' · ')} in loaded data
+                ).join(' · ')}{' '}
+                {dataset.coverage
+                  ? dataset.coverage.isFullArchive
+                    ? 'in full archive'
+                    : `in loaded data (${dataset.coverage.percent}% of ${dataset.coverage.availableInternational.toLocaleString('en-US')} intl)`
+                  : 'in loaded data'}
               </span>
               {semanticEnabled && semanticStatus && <span role="status" className="text-[#86EFAC]">{semanticStatus}</span>}
+              {semanticEnabled && semanticMeta?.capped && !semanticStatus.includes('indexed') && (
+                <span className="text-[#9BB0CB] font-mono text-[9.5px]">
+                  AI indexed {semanticMeta.indexed.toLocaleString('en-US')} / {semanticMeta.total.toLocaleString('en-US')}
+                </span>
+              )}
               {nlResult.researchEvidenceById.size > 0 && nlResult.parsed.entityKinds.includes('scientist') && (
                 <span className="text-[#9BB0CB]">Linked research, not verified professional titles</span>
               )}

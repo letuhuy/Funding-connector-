@@ -18,7 +18,7 @@ import {
 } from '../data/universeLayout';
 import type { DisciplineId } from '../data/disciplines';
 import {
-  createFunderCrystalGeometry,
+  createFunderStarburstGeometry,
   createInstitutionCubeGeometry,
   createOpportunityRingGeometry,
   createProjectSphereGeometry,
@@ -85,6 +85,7 @@ interface ScientificUniverseProps {
   onLodChange: (lod: 'overview' | 'intermediate' | 'close') => void;
   reducedMotion: boolean;
   isReturningFromNetwork?: boolean;
+  onWebGLFallback?: () => void;
 }
 
 // Pre-allocated math helpers (zero GC inside render loop)
@@ -95,21 +96,31 @@ const _tmpScale = new THREE.Vector3();
 const _projVec = new THREE.Vector3();
 const _dimSlate = new THREE.Color(0x162131);
 
+let _cachedSoftwareGl: boolean | null = null;
+let _cachedWebGlOk: boolean | null = null;
+
 export function detectSoftwareWebGL(): boolean {
+  if (_cachedSoftwareGl !== null) return _cachedSoftwareGl;
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return true;
+    if (!gl) {
+      _cachedSoftwareGl = true;
+      return true;
+    }
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    _cachedSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+    return _cachedSoftwareGl;
   } catch {
+    _cachedSoftwareGl = true;
     return true;
   }
 }
 
 export function isWebGLAvailable(): boolean {
+  if (_cachedWebGlOk !== null) return _cachedWebGlOk;
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2') || c.getContext('webgl');
@@ -117,8 +128,10 @@ export function isWebGLAvailable(): boolean {
     if (gl && 'getExtension' in gl) {
       (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
     }
+    _cachedWebGlOk = ok;
     return ok;
   } catch {
+    _cachedWebGlOk = false;
     return false;
   }
 }
@@ -159,6 +172,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   onLodChange,
   reducedMotion,
   isReturningFromNetwork,
+  onWebGLFallback,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [hoveredNode, setHoveredNode] = useState<{
@@ -222,6 +236,8 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   funProfileRef.current = funderProfile;
   const weightsRef = useRef(weights);
   weightsRef.current = weights;
+  const onWebGLFallbackRef = useRef(onWebGLFallback);
+  onWebGLFallbackRef.current = onWebGLFallback;
 
   // Initialize WebGL scene ONCE per dataset layout
   useEffect(() => {
@@ -244,10 +260,17 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       initialFocus.z + startDist * 0.92
     );
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch (err) {
+      console.warn('WebGLRenderer unavailable; falling back to 2D view:', err);
+      onWebGLFallbackRef.current?.();
+      return;
+    }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -316,6 +339,63 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     });
     scene.add(haloGroup);
 
+    // Adaptive Cluster & Subcluster Orb Layers (prominent when zoomed out at high coverage, fade as user zooms in)
+    const clusterOrbMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const clusterOrbGeo = new THREE.SphereGeometry(1, 20, 16);
+    const activeClusters = layout.clusters.filter((c) => c.projectCount > 0);
+    const clusterOrbMesh = new THREE.InstancedMesh(clusterOrbGeo, clusterOrbMat, Math.max(1, activeClusters.length));
+    clusterOrbMesh.userData = { layerKind: 'clusterOrb', clusters: activeClusters };
+    const clusterOrbBaseColors = activeClusters.map((c, i) => {
+      const orbR = Math.max(4.5, Math.min(13, 3.2 + Math.log10(1 + c.projectCount) * 2.4));
+      _tmpPos.set(c.center.x, c.center.y, c.center.z);
+      _tmpQuat.identity();
+      _tmpScale.setScalar(orbR);
+      _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+      clusterOrbMesh.setMatrixAt(i, _tmpMat4);
+      const col = new THREE.Color(c.color);
+      clusterOrbMesh.setColorAt(i, col);
+      return col;
+    });
+    clusterOrbMesh.instanceMatrix.needsUpdate = true;
+    if (clusterOrbMesh.instanceColor) clusterOrbMesh.instanceColor.needsUpdate = true;
+    clusterOrbMesh.visible = false;
+    scene.add(clusterOrbMesh);
+
+    const subclusterOrbMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const subclusterOrbGeo = new THREE.SphereGeometry(1, 14, 12);
+    const subclusterOrbMesh = new THREE.InstancedMesh(
+      subclusterOrbGeo,
+      subclusterOrbMat,
+      Math.max(1, layout.subclusters.length)
+    );
+    subclusterOrbMesh.userData = { layerKind: 'subclusterOrb', subclusters: layout.subclusters };
+    const subclusterBaseColors = layout.subclusters.map((s, i) => {
+      _tmpPos.set(s.pos.x, s.pos.y, s.pos.z);
+      _tmpQuat.identity();
+      _tmpScale.setScalar(s.radius);
+      _tmpMat4.compose(_tmpPos, _tmpQuat, _tmpScale);
+      subclusterOrbMesh.setMatrixAt(i, _tmpMat4);
+      const col = new THREE.Color(s.color);
+      subclusterOrbMesh.setColorAt(i, col);
+      return col;
+    });
+    subclusterOrbMesh.instanceMatrix.needsUpdate = true;
+    if (subclusterOrbMesh.instanceColor) subclusterOrbMesh.instanceColor.needsUpdate = true;
+    subclusterOrbMesh.visible = false;
+    scene.add(subclusterOrbMesh);
+
     const pickables: THREE.Object3D[] = [];
 
     // Helper to build an InstancedMesh preserving initial transforms for zero-scale hide filtering
@@ -347,16 +427,16 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
 
     const funderMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      metalness: 0.42,
-      roughness: 0.24,
-      emissive: 0x0b1220,
-      emissiveIntensity: 0.24,
+      metalness: 0.3,
+      roughness: 0.2,
+      emissive: 0x1a2538,
+      emissiveIntensity: 0.44,
       flatShading: true,
       transparent: true,
       opacity: 1,
     });
     const { mesh: funderMesh, baseColors: funderBaseColors } = buildInstanced(
-      createFunderCrystalGeometry(),
+      createFunderStarburstGeometry(),
       funderMat,
       layout.funders,
       'funder',
@@ -365,6 +445,64 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     );
     scene.add(funderMesh);
     pickables.push(funderMesh);
+
+    // Lightweight single-draw-call celestial glow halos for funding agency stars (no post-processing bloom)
+    const funderGlowCount = layout.funders.length;
+    const funderGlowPositions = new Float32Array(funderGlowCount * 3);
+    const funderGlowColors = new Float32Array(funderGlowCount * 3);
+    const funderGlowSizes = new Float32Array(funderGlowCount);
+    layout.funders.forEach((r, i) => {
+      funderGlowPositions[i * 3] = r.pos.x;
+      funderGlowPositions[i * 3 + 1] = r.pos.y;
+      funderGlowPositions[i * 3 + 2] = r.pos.z;
+      const c = funderBaseColors[i];
+      funderGlowColors[i * 3] = c.r;
+      funderGlowColors[i * 3 + 1] = c.g;
+      funderGlowColors[i * 3 + 2] = c.b;
+      funderGlowSizes[i] = r.size * 5.2;
+    });
+    const funderGlowGeo = new THREE.BufferGeometry();
+    funderGlowGeo.setAttribute('position', new THREE.BufferAttribute(funderGlowPositions, 3));
+    funderGlowGeo.setAttribute('aColor', new THREE.BufferAttribute(funderGlowColors, 3));
+    funderGlowGeo.setAttribute('aSize', new THREE.BufferAttribute(funderGlowSizes, 1));
+    funderGlowGeo.computeBoundingSphere();
+    const computeGlowScale = (h: number) =>
+      (h * renderer.getPixelRatio() * 0.5) / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    const funderGlowMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uOpacity: { value: 0.36 },
+        uScale: { value: computeGlowScale(height) },
+      },
+      vertexShader: `
+        attribute float aSize;
+        attribute vec3 aColor;
+        uniform float uScale;
+        varying vec3 vColor;
+        void main() {
+          vColor = aColor;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = clamp(aSize * (uScale / max(-mvPosition.z, 1.0)), 0.0, 96.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vColor;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+          if (d > 1.0) discard;
+          float falloff = pow(max(1.0 - d, 0.0001), 2.6);
+          gl_FragColor = vec4(vColor, falloff * uOpacity);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const funderGlowState = { opacity: 0.36 };
+    const funderGlowPoints = new THREE.Points(funderGlowGeo, funderGlowMat);
+    funderGlowPoints.frustumCulled = false;
+    scene.add(funderGlowPoints);
 
     const projectMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -514,8 +652,8 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     sciAnchorMesh.scale.setScalar(2.4);
     sciAnchorMesh.position.set(0, 26, 0);
     const funAnchorMesh = new THREE.Mesh(
-      createFunderCrystalGeometry(),
-      new THREE.MeshStandardMaterial({ color: 0xf5c84c, emissive: 0x9a6d0e, emissiveIntensity: 0.9, flatShading: true, metalness: 0.55, roughness: 0.2 })
+      createFunderStarburstGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0xf5c84c, emissive: 0x9a6d0e, emissiveIntensity: 0.95, flatShading: true, metalness: 0.42, roughness: 0.2 })
     );
     funAnchorMesh.scale.setScalar(2.5);
     funAnchorMesh.position.set(0, -22, 0);
@@ -656,6 +794,14 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       };
 
       paintAndHide(funderMesh, layout.funders, funderBaseColors, 1, 0.35);
+      const glowSizeAttr = funderGlowGeo.getAttribute('aSize') as THREE.BufferAttribute;
+      const glowSizeArr = glowSizeAttr.array as Float32Array;
+      layout.funders.forEach((r, i) => {
+        const active = !isHidden(r) && isHighlighted(r);
+        const boost = nl && active ? 1.24 : 1;
+        glowSizeArr[i] = active ? r.size * 5.2 * boost : 0;
+      });
+      glowSizeAttr.needsUpdate = true;
       paintAndHide(projectMesh, layout.projects, projectBaseColors, 1, 0);
       paintAndHide(instMesh, layout.institutions, instBaseColors, 1, 0.25);
       paintAndHide(oppMesh, layout.opportunities, oppBaseColors, 1.15, 0.45);
@@ -668,6 +814,18 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
         else if (!disc) mat.opacity = id === 'unclassified' ? 0.06 : 0.11;
         else mat.opacity = id === disc ? 0.34 : 0.025;
       });
+
+      activeClusters.forEach((c, i) => {
+        const show = !hidden.has(c.id) && (!disc || disc === c.id) && !nl;
+        clusterOrbMesh.setColorAt(i, show ? clusterOrbBaseColors[i] : _dimSlate);
+      });
+      if (clusterOrbMesh.instanceColor) clusterOrbMesh.instanceColor.needsUpdate = true;
+
+      layout.subclusters.forEach((s, i) => {
+        const show = !hidden.has(s.clusterId) && (!disc || disc === s.clusterId) && !nl;
+        subclusterOrbMesh.setColorAt(i, show ? subclusterBaseColors[i] : _dimSlate);
+      });
+      if (subclusterOrbMesh.instanceColor) subclusterOrbMesh.instanceColor.needsUpdate = true;
 
       let vc = 0;
       for (const seg of multiBaseColArr) {
@@ -770,6 +928,29 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
         }
       }
 
+      // Adaptive subcluster labels when zooming into high-coverage universe
+      if (layout.displayStats.clusteredMode && currentDist >= 62 && currentDist <= 135 && !nlRef.current) {
+        let shownSub = 0;
+        for (let i = 0; i < layout.subclusters.length && shownSub < 10; i++) {
+          const s = layout.subclusters[i];
+          if (hiddenDiscRef.current.has(s.clusterId)) continue;
+          if (filterDiscRef.current && filterDiscRef.current !== s.clusterId) continue;
+          _projVec.set(s.pos.x, s.pos.y + s.radius + 1.2, s.pos.z).project(camera);
+          if (_projVec.z < 1 && Math.abs(_projVec.x) < 0.88 && Math.abs(_projVec.y) < 0.88) {
+            shownSub++;
+            out.push({
+              id: s.id,
+              text: `${s.label} · ${s.projectCount.toLocaleString('en-US')}`,
+              color: s.color,
+              x: ((_projVec.x + 1) / 2) * w,
+              y: ((-_projVec.y + 1) / 2) * h,
+              kind: 'funder',
+              opacity: Math.min(0.76, (140 - currentDist) / 48),
+            });
+          }
+        }
+      }
+
       if (layersRef.current.funders && currentDist < 145) {
         const limit = currentDist < 58 ? 16 : 8;
         let shown = 0;
@@ -825,8 +1006,18 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       };
 
       const l = layersRef.current;
+      const isClustered = layout.displayStats.clusteredMode && !nlRef.current;
+      // Smooth LOD crossfade: zoomed out (> 118) emphasizes cluster/subcluster orbs; zooming in (< 66) expands individual projects
+      const orbFactor = isClustered ? THREE.MathUtils.clamp((currentDist - 66) / 62, 0, 1) : 0;
+      const projectLodOpacity = l.projects ? (isClustered ? THREE.MathUtils.lerp(0.94, 0.42, orbFactor) : 0.94) : 0;
+      const edgeLodOpacity = isClustered ? THREE.MathUtils.lerp(0.16, 0.065, orbFactor) : 0.16;
+
       dampOp(funderMat, l.funders ? 1 : 0, funderMesh);
-      dampOp(projectMat, l.projects ? 0.94 : 0, projectMesh);
+      dampOp(funderGlowState, l.funders ? (nlRef.current ? 0.28 : 0.36) : 0, funderGlowPoints);
+      funderGlowMat.uniforms.uOpacity.value = funderGlowState.opacity;
+      dampOp(projectMat, projectLodOpacity, projectMesh);
+      dampOp(clusterOrbMat, l.projects && isClustered ? orbFactor * 0.15 : 0, clusterOrbMesh);
+      dampOp(subclusterOrbMat, l.projects && isClustered ? orbFactor * 0.22 : 0, subclusterOrbMesh);
 
       const sciTarget = l.scientists ? 0.96 : 0;
       const sciNext = reducedMotionRef.current ? sciTarget : THREE.MathUtils.damp(sciMat.opacity, sciTarget, 6.5, dt);
@@ -841,7 +1032,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       dampOp(oppMat, l.opportunities ? 0.96 : 0, oppMesh);
 
       const obsOn = l.observedLinks;
-      dampOp(fundingLines.material as THREE.LineBasicMaterial, obsOn && l.funders && l.projects ? 0.16 : 0, fundingLines);
+      dampOp(fundingLines.material as THREE.LineBasicMaterial, obsOn && l.funders && l.projects ? edgeLodOpacity : 0, fundingLines);
       dampOp(scientistLines.material as THREE.LineBasicMaterial, obsOn && l.scientists ? 0.18 : 0, scientistLines);
       dampOp(institutionLines.material as THREE.LineBasicMaterial, obsOn && l.institutions ? 0.14 : 0, institutionLines);
       dampOp(opportunityLines.material as THREE.LineBasicMaterial, obsOn && l.opportunities ? 0.2 : 0, opportunityLines);
@@ -997,6 +1188,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      funderGlowMat.uniforms.uScale.value = computeGlowScale(h);
       requestRender();
     };
     const ro = new ResizeObserver(onResize);

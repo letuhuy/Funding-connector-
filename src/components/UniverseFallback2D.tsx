@@ -54,7 +54,7 @@ function computeRelaxed2DPositions(layout: UniverseLayout): Map<string, { x: num
   addBase(layout.institutions);
   addBase(layout.opportunities);
 
-  // Fast two-pass relaxation on prominent nodes (funders & orgs) so labels & diamonds breathe cleanly
+  // Fast two-pass relaxation on prominent nodes (funders & orgs) so labels & stars breathe cleanly
   const hubs = [...layout.funders, ...layout.institutions.slice(0, 120)];
   for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < hubs.length; i++) {
@@ -257,14 +257,23 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
         ctx.stroke();
       }
 
-      // 1. Observed relationship edges
+      const isClustered2D = layout.displayStats.clusteredMode && !nlResult;
+      const bubbleFade = isClustered2D ? Math.max(0, Math.min(1, (4.3 - cam.zoom) / 1.45)) : 0;
+
+      // 1. Observed relationship edges (throttled when zoomed out at high density)
       if (layers.observedLinks && layers.funders && layers.projects) {
-        ctx.lineWidth = Math.max(0.55, Math.min(1.2, cam.zoom * 0.2));
-        for (const e of layout.edges.funding.slice(0, 2200)) {
+        const maxEdges = isClustered2D && cam.zoom < 3.4 ? 1100 : 2200;
+        ctx.lineWidth = Math.max(0.5, Math.min(1.2, cam.zoom * 0.2));
+        for (const e of layout.edges.funding.slice(0, maxEdges)) {
           const a = toScreen(e.funderId, e.from);
           const b = toScreen(e.projectId, e.to);
           if ((a.sx < -40 && b.sx < -40) || (a.sx > w + 40 && b.sx > w + 40)) continue;
-          ctx.strokeStyle = filterDiscipline || hiddenDisciplines.size > 0 ? 'rgba(148,163,184,0.08)' : `${e.color}30`;
+          ctx.strokeStyle =
+            filterDiscipline || hiddenDisciplines.size > 0
+              ? 'rgba(148,163,184,0.08)'
+              : bubbleFade > 0.4
+                ? `${e.color}1C`
+                : `${e.color}30`;
           ctx.beginPath();
           ctx.moveTo(a.sx, a.sy);
           ctx.lineTo(b.sx, b.sy);
@@ -289,8 +298,44 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
         ctx.restore();
       }
 
-      // 3. Projects — Circles
+      // 2.5 Adaptive Cluster & Subcluster Bubbles (high coverage overview)
+      if (layers.projects && bubbleFade > 0.04) {
+        ctx.save();
+        for (const c of layout.clusters) {
+          if (c.projectCount === 0 || hiddenDisciplines.has(c.id)) continue;
+          if (filterDiscipline && filterDiscipline !== c.id) continue;
+          const { sx, sy } = worldToScreen(c.center);
+          const br = Math.max(14, Math.min(58, (7 + Math.log10(1 + c.projectCount) * 6.5) * (cam.zoom / 3.1)));
+          ctx.globalAlpha = bubbleFade * 0.2;
+          ctx.fillStyle = c.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, br, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = bubbleFade * 0.55;
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        for (const sub of layout.subclusters) {
+          if (hiddenDisciplines.has(sub.clusterId)) continue;
+          if (filterDiscipline && filterDiscipline !== sub.clusterId) continue;
+          const { sx, sy } = worldToScreen(sub.pos);
+          const sr = Math.max(5, Math.min(18, (2.5 + Math.log10(1 + sub.projectCount) * 2.1) * (cam.zoom / 3.1)));
+          ctx.globalAlpha = bubbleFade * 0.28;
+          ctx.fillStyle = sub.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 3. Projects — Circles (smoothly fade in as user zooms past cluster overview)
       if (layers.projects) {
+        ctx.save();
+        if (isClustered2D && bubbleFade > 0.05) {
+          ctx.globalAlpha = Math.max(0.28, 1 - bubbleFade * 0.66);
+        }
         for (const p of layout.projects) {
           if (isHidden(p)) continue;
           const { sx, sy } = toScreen(p.id, p.pos);
@@ -301,6 +346,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           ctx.arc(sx, sy, r, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
       }
 
       // 4. Scientists — Minimalist Human Silhouette (head + torso)
@@ -350,19 +396,30 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
         }
       }
 
-      // 7. Funding Agencies — Faceted Diamonds + Multidisciplinary Arc Segments
+      // 7. Funding Agencies — Radiant Multipointed Stars + Multidisciplinary Arc Segments
       if (layers.funders) {
         for (const f of layout.funders) {
           if (isHidden(f)) continue;
           const { sx, sy } = toScreen(f.id, f.pos);
-          if (sx < -28 || sx > w + 28 || sy < -28 || sy > h + 28) continue;
-          const r = Math.max(4.4, Math.min(18, f.size * cam.zoom * 1.15));
+          if (sx < -32 || sx > w + 32 || sy < -32 || sy > h + 32) continue;
+          const r = Math.max(4.6, Math.min(18, f.size * cam.zoom * 1.15));
           const on = isHighlighted(f);
+
+          // Subtle celestial halo so funding hubs shine gently without heavy canvas gradients
+          if (on) {
+            ctx.save();
+            ctx.globalAlpha = 0.12;
+            ctx.fillStyle = f.classification.subShade;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r * 1.72, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
 
           if (on && f.classification.isMultidisciplinary) {
             let ang = -Math.PI / 2;
-            const ringR = r * 1.38;
-            ctx.lineWidth = Math.max(1.6, r * 0.16);
+            const ringR = r * 1.5;
+            ctx.lineWidth = Math.max(1.6, r * 0.15);
             for (const share of f.classification.mix) {
               const span = share.weight * Math.PI * 2;
               ctx.strokeStyle = share.color;
@@ -373,14 +430,23 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
             }
           }
 
+          // 8-pointed alternating starburst icon
+          const points = 8;
+          const outerLong = r * 1.32;
+          const outerShort = r * 0.96;
+          const innerR = r * 0.44;
           ctx.fillStyle = on ? f.classification.subShade : '#162131';
-          ctx.strokeStyle = on ? 'rgba(255,255,255,0.68)' : 'rgba(255,255,255,0.12)';
-          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = on ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.12)';
+          ctx.lineWidth = 0.8;
           ctx.beginPath();
-          ctx.moveTo(sx, sy - r * 1.2);
-          ctx.lineTo(sx + r * 0.95, sy);
-          ctx.lineTo(sx, sy + r * 1.2);
-          ctx.lineTo(sx - r * 0.95, sy);
+          for (let p = 0; p < points * 2; p++) {
+            const angle = -Math.PI / 2 + (p * Math.PI) / points;
+            const rad = p % 2 === 0 ? ((p / 2) % 2 === 0 ? outerLong : outerShort) : innerR;
+            const px = sx + Math.cos(angle) * rad;
+            const py = sy + Math.sin(angle) * rad;
+            if (p === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
@@ -390,7 +456,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
             ctx.font = '10px "IBM Plex Mono", monospace';
             ctx.textAlign = 'center';
             ctx.fillStyle = f.classification.primaryColor;
-            ctx.fillText(f.label.length > 22 ? `${f.label.slice(0, 21)}…` : f.label, sx, sy - r * 1.55 - 3);
+            ctx.fillText(f.label.length > 22 ? `${f.label.slice(0, 21)}…` : f.label, sx, sy - r * 1.68 - 3);
           }
         }
       }
@@ -430,18 +496,24 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
         }
       }
 
-      // Selective discipline cluster labels (hidden when zoomed very deep)
+      // Selective discipline cluster labels (include exact project counts in clustered mode)
       if (cam.zoom < 7.8) {
         ctx.textAlign = 'center';
-        ctx.font = '500 12.5px Fraunces, Georgia, serif';
         for (const c of layout.clusters) {
           if (hiddenDisciplines.has(c.id)) continue;
           if (filterDiscipline && filterDiscipline !== c.id) continue;
           const { sx, sy } = worldToScreen(c.center);
-          ctx.fillStyle = 'rgba(6,10,19,0.7)';
-          ctx.fillText(c.shortLabel, sx + 1, sy - c.radius * 0.45 * cam.zoom + 1);
+          const labelY = sy - c.radius * 0.45 * cam.zoom;
+          ctx.font = '500 12.5px Fraunces, Georgia, serif';
+          ctx.fillStyle = 'rgba(6,10,19,0.78)';
+          ctx.fillText(c.shortLabel, sx + 1, labelY + 1);
           ctx.fillStyle = c.color;
-          ctx.fillText(c.shortLabel, sx, sy - c.radius * 0.45 * cam.zoom);
+          ctx.fillText(c.shortLabel, sx, labelY);
+          if (c.projectCount > 0 && cam.zoom < 5.6) {
+            ctx.font = '10px "IBM Plex Mono", monospace';
+            ctx.fillStyle = '#9EB2CE';
+            ctx.fillText(`${c.projectCount.toLocaleString('en-US')}`, sx, labelY + 13);
+          }
         }
       }
     };

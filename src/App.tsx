@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, RefreshCw, X } from 'lucide-react';
 import type {
   AsehDataset,
@@ -9,6 +9,14 @@ import type {
   SelectedEntity,
 } from './types/commons';
 import { loadAsehDataset } from './data/asehLoader';
+import {
+  applyCoverageTarget,
+  createInitialProgressiveSession,
+  type CoverageLoadProgress,
+  type ProgressiveSession,
+} from './data/progressiveCoverage';
+import { clearExpansionCache, getCacheStorageEstimate } from './data/expansionCache';
+import type { UniverseDisplayStats } from './data/universeLayout';
 import {
   DEFAULT_SAVED_STATE,
   STARTER_LOCAL_QUESTIONS,
@@ -23,19 +31,73 @@ import {
   type UniverseLayers,
 } from './components/ScientificUniverse';
 import { UniverseStage } from './components/UniverseStage';
+import { DataCoverageControl } from './components/DataCoverageControl';
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
 
 type UnifiedView = 'universe' | 'saved';
 
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Unexpected rendering error.' };
+  }
+  componentDidCatch(error: Error) {
+    console.error('App error boundary caught:', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center px-6 bg-[#060A13] text-[#E7ECF2]">
+          <div className="max-w-md w-full text-center space-y-4">
+            <h1 className="font-serif text-2xl font-medium text-[#F5EFE0]">Analogue Scientific Commons</h1>
+            <p className="text-xs font-mono text-[#F87171]">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md bg-[#E7ECF2] text-[#0B1016]"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reload application
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
+  return (
+    <AppErrorBoundary>
+      <CommonsApp />
+    </AppErrorBoundary>
+  );
+}
+
+function CommonsApp() {
   const [dataset, setDataset] = useState<AsehDataset | null>(null);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
-  const [datasetPanelOpen, setDatasetPanelOpen] = useState(false);
-  const [batchLoading, setBatchLoading] = useState(false);
+  const [coveragePercent, setCoveragePercent] = useState(2);
+  const [coverageLoading, setCoverageLoading] = useState(false);
+  const [coverageProgress, setCoverageProgress] = useState<CoverageLoadProgress | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [cacheStats, setCacheStats] = useState<{ count: number; bytes: number; persistentApi: boolean }>({
+    count: 0,
+    bytes: 0,
+    persistentApi: true,
+  });
+  const [displayStats, setDisplayStats] = useState<UniverseDisplayStats | null>(null);
+  const sessionRef = useRef<ProgressiveSession | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     try {
@@ -50,11 +112,11 @@ export default function App() {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.universeMode);
       if (saved === '2d' || saved === '3d' || saved === 'text') {
-        if (saved === '3d' && !isWebGLAvailable()) return '2d';
+        if (saved === '3d' && !webglSupported) return '2d';
         return saved;
       }
     } catch {}
-    if (!isWebGLAvailable()) return '2d';
+    if (!webglSupported) return '2d';
     const isMobile =
       typeof window !== 'undefined' &&
       (window.innerWidth < 768 || (navigator.maxTouchPoints > 0 && window.innerWidth < 1024));
@@ -133,33 +195,116 @@ export default function App() {
     } catch {}
   }, [localQuestions]);
 
-  // Load ASEH dataset on mount
+  const refreshCacheStats = useCallback(() => {
+    void getCacheStorageEstimate().then((est) => setCacheStats(est));
+  }, []);
+
+  // Load ASEH baseline + initial stratified overview on mount
   const initData = useCallback(() => {
     setLoadError(null);
-    loadAsehDataset((p, label) => {
+    setLoadProgress(12);
+    setLoadLabel('Loading Scientific Universe baseline & overview…');
+    createInitialProgressiveSession((p, label) => {
       setLoadProgress(p);
       setLoadLabel(label);
     })
-      .then((d) => setDataset(d))
-      .catch((err: Error) => setLoadError(err?.message || 'Unable to load ASEH dataset.'));
-  }, []);
+      .then(({ session, dataset: initial }) => {
+        sessionRef.current = session;
+        setCoveragePercent(session.currentPercent);
+        setLoadProgress(100);
+        setDataset(initial);
+        refreshCacheStats();
+      })
+      .catch((err: Error) => {
+        // Fallback to standard loader if anything unexpected happens
+        loadAsehDataset((p, label) => {
+          setLoadProgress(p);
+          setLoadLabel(label);
+        })
+          .then((d) => setDataset(d))
+          .catch((fallbackErr: Error) =>
+            setLoadError(fallbackErr?.message || err?.message || 'Unable to load ASEH dataset.')
+          );
+      });
+  }, [refreshCacheStats]);
 
   useEffect(() => {
     initData();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [initData]);
 
+  const keepValidSelection = useCallback((next: AsehDataset, prev: SelectedEntity | null): SelectedEntity | null => {
+    if (!prev) return null;
+    if (prev.kind === 'project') return next.projectById.has(prev.item.id) ? prev : null;
+    if (prev.kind === 'opportunity') return next.opportunityById.has(prev.item.id) ? prev : null;
+    if (prev.kind === 'scientist') return next.scientistById.has(prev.item.id) ? prev : null;
+    if (prev.kind === 'organization') return next.organizationById.has(prev.item.id) ? prev : null;
+    if (prev.kind === 'funder') return next.funderById.has(prev.item.id) ? prev : null;
+    return prev;
+  }, []);
+
+  const handleSelectCoverage = useCallback(
+    async (targetPct: number) => {
+      const session = sessionRef.current;
+      if (!session) return;
+      abortRef.current?.abort();
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
+
+      setCoverageLoading(true);
+      setBatchError(null);
+      try {
+        const result = await applyCoverageTarget(session, targetPct, {
+          signal: ctrl.signal,
+          onProgress: (prog) => setCoverageProgress(prog),
+          onPartialDataset: (partial) => {
+            setDataset(partial);
+            setCoveragePercent(partial.coverage?.percent ?? targetPct);
+            setSelectedEntity((prev) => keepValidSelection(partial, prev));
+          },
+        });
+        setDataset(result.dataset);
+        setCoveragePercent(result.percent);
+        setSelectedEntity((prev) => keepValidSelection(result.dataset, prev));
+        refreshCacheStats();
+      } catch (err) {
+        if (!ctrl.signal.aborted) {
+          setBatchError(err instanceof Error ? err.message : 'Unable to load requested data coverage.');
+        }
+      } finally {
+        if (abortRef.current === ctrl) {
+          abortRef.current = null;
+          setCoverageLoading(false);
+        }
+      }
+    },
+    [keepValidSelection, refreshCacheStats]
+  );
+
+  const handleCancelCoverage = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
+
+  const handleClearCache = useCallback(async () => {
+    await clearExpansionCache();
+    refreshCacheStats();
+  }, [refreshCacheStats]);
+
   const switchBatch = async (batch: string) => {
-    if (batchLoading || batch === dataset?.activeBatch) return;
-    setBatchLoading(true);
+    if (coverageLoading || batch === dataset?.activeBatch) return;
+    abortRef.current?.abort();
+    setCoverageLoading(true);
     setBatchError(null);
     try {
       const next = await loadAsehDataset(undefined, batch);
-      setSelectedEntity(null);
+      setSelectedEntity((prev) => keepValidSelection(next, prev));
       setDataset(next);
     } catch (error) {
       setBatchError(error instanceof Error ? error.message : 'Could not load batch.');
     } finally {
-      setBatchLoading(false);
+      setCoverageLoading(false);
     }
   };
 
@@ -361,38 +506,19 @@ export default function App() {
       <main className={`flex-1 flex flex-col min-h-0 ${view === 'universe' ? 'overflow-hidden' : ''}`}>
         {view === 'universe' && (
           <div className="flex-1 min-h-0 flex flex-col">
-            {dataset.expansion && (
-              <div className="shrink-0 border-b border-[#1A2538] text-[11px] text-[#8EA2BF]">
-                <button type="button" aria-expanded={datasetPanelOpen} aria-controls="dataset-details"
-                  onClick={() => setDatasetPanelOpen(open => !open)}
-                  className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#101928]">
-                  <span className="min-w-0 truncate">
-                    Dataset · {batchLoading ? 'Loading…' : dataset.expansion.batches.find(b => b.id === dataset.activeBatch)?.label || 'International overview'}
-                  </span>
-                  <span className="shrink-0 text-[#E7ECF2]">{dataset.projects.length.toLocaleString()} projects · {datasetPanelOpen ? '−' : '+'}</span>
-                </button>
-                {datasetPanelOpen && (
-                  <div id="dataset-details" className="px-3 pb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <label className="flex items-center gap-2">
-                  <span>Dataset</span>
-                  <select aria-label="International project batch" disabled={batchLoading} value={dataset.activeBatch}
-                    onChange={e => void switchBatch(e.target.value)}
-                    className="max-w-[220px] rounded border border-[#30415C] bg-[#101928] text-[#E7ECF2] px-2 py-1">
-                    {dataset.expansion.batches.filter(b => b.overview).map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                    {Object.keys(dataset.expansion.projectsByProvider).map(provider => (
-                      <optgroup key={provider} label={provider}>
-                        {dataset.expansion!.batches.filter(b => !b.overview && b.id.startsWith(provider.toLowerCase() + '-')).map(b => <option key={b.id} value={b.id}>{b.label} ({b.count.toLocaleString()})</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
-                    <span>{dataset.expansion.counts.project.toLocaleString()} international records available</span>
-                    <span>Partial expansion: NIH + CORDIS · search covers loaded batch + baseline</span>
-                  </div>
-                )}
-                {batchError && <span role="alert" className="block px-3 pb-1 text-red-400">{batchError}</span>}
-              </div>
-            )}
+            <DataCoverageControl
+              dataset={dataset}
+              displayStats={displayStats}
+              percent={coveragePercent}
+              loading={coverageLoading}
+              progress={coverageProgress}
+              error={batchError}
+              cacheStats={cacheStats}
+              onSelectCoverage={(pct) => void handleSelectCoverage(pct)}
+              onCancelLoad={handleCancelCoverage}
+              onClearCache={() => void handleClearCache()}
+              onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
+            />
             <div className="flex-1 min-h-0 relative">
             <UniverseStage
               dataset={dataset}
@@ -412,6 +538,7 @@ export default function App() {
               webglSupported={webglSupported}
               reducedMotion={reducedMotion}
               onToggleReducedMotion={() => setReducedMotion((r) => !r)}
+              onDisplayStatsChange={setDisplayStats}
             />
             </div>
           </div>

@@ -34,7 +34,7 @@ const ENTITY_LEGEND_ITEMS: Array<{
   shape3D: string;
   shape2D: string;
 }> = [
-  { kind: 'funder', layerKey: 'funders', label: 'Funding agencies', shape3D: 'Octahedron', shape2D: 'Diamond' },
+  { kind: 'funder', layerKey: 'funders', label: 'Funding agencies', shape3D: 'Starburst', shape2D: 'Star' },
   { kind: 'scientist', layerKey: 'scientists', label: 'Scientists', shape3D: 'Human figure', shape2D: 'Silhouette' },
   { kind: 'institution', layerKey: 'institutions', label: 'Universities & orgs', shape3D: 'Cube', shape2D: 'Square' },
   { kind: 'project', layerKey: 'projects', label: 'Research projects', shape3D: 'Sphere', shape2D: 'Circle' },

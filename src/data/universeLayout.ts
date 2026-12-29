@@ -41,6 +41,38 @@ export interface UniverseCluster {
   projectCount: number;
 }
 
+export interface UniverseSubcluster {
+  id: string;
+  clusterId: DisciplineId;
+  label: string;
+  pos: Vec3;
+  radius: number;
+  color: string;
+  projectCount: number;
+}
+
+export interface UniverseDisplayStats {
+  loadedProjects: number;
+  displayedProjects: number;
+  loadedFunders: number;
+  displayedFunders: number;
+  loadedOrgs: number;
+  displayedOrgs: number;
+  loadedScientists: number;
+  displayedScientists: number;
+  loadedOpportunities: number;
+  displayedOpportunities: number;
+  renderedEdges: number;
+  clusteredMode: boolean;
+}
+
+export interface UniverseLayoutOptions {
+  maxRenderedProjects?: number;
+  maxRenderedOrgs?: number;
+  maxFundingEdges?: number;
+  priorityIds?: ReadonlySet<string>;
+}
+
 export interface UniverseNodeRecord {
   id: string;
   kind: UniverseNodeKind;
@@ -70,6 +102,8 @@ export interface MultidisciplinarySegment {
 
 export interface UniverseLayout {
   clusters: UniverseCluster[];
+  subclusters: UniverseSubcluster[];
+  displayStats: UniverseDisplayStats;
   funders: UniverseNodeRecord[];
   projects: UniverseNodeRecord[];
   scientists: UniverseNodeRecord[];
@@ -121,12 +155,69 @@ function logSize(amount: number | null, minR: number, maxR: number, fallbackR: n
   return minR + t * (maxR - minR);
 }
 
-let cachedLayout: { snapshot: string; layout: UniverseLayout } | null = null;
+const DEFAULT_MAX_PROJECTS = 6500;
+const DEFAULT_MAX_ORGS = 3500;
+const DEFAULT_MAX_FUNDING_EDGES = 4500;
+const CLUSTERED_MODE_THRESHOLD = 4500;
 
-export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
-  if (cachedLayout && cachedLayout.snapshot === dataset.snapshot) {
-    return cachedLayout.layout;
+const classificationCache = new Map<string, DisciplineClassification>();
+function getCachedProjectClassification(p: AsehProject): DisciplineClassification {
+  const cached = classificationCache.get(p.id);
+  if (cached) return cached;
+  const observedLabels = [p.discipline || '', ...(p.topics || [])];
+  const result = classifyDisciplines(observedLabels, p.title, p.id);
+  if (classificationCache.size > 360_000) classificationCache.clear();
+  classificationCache.set(p.id, result);
+  return result;
+}
+
+function deriveSubclusterBucket(p: AsehProject): string {
+  const rawCat = (p.sourceCategory || '').trim();
+  if (rawCat) {
+    // Keep real short prefix/family from sourceCategory (e.g., ERC-2021-STG -> ERC, HSR-2 -> HSR)
+    const token = rawCat.split(/[\s\-/:]+/)[0];
+    if (token && token.length >= 2 && token.length <= 16) return token.toUpperCase();
   }
+  if (p.provider && p.provider.trim()) {
+    const prov = p.provider.trim();
+    const year = p.year && /^\d{4}$/.test(p.year.trim()) ? p.year.trim() : '';
+    return year ? `${prov} · ${year}` : prov;
+  }
+  return 'Unclassified';
+}
+
+const layoutCacheByDataset = new WeakMap<AsehDataset, Map<string, UniverseLayout>>();
+
+function makeOptionsKey(opts?: UniverseLayoutOptions): string {
+  const mp = opts?.maxRenderedProjects ?? DEFAULT_MAX_PROJECTS;
+  const mo = opts?.maxRenderedOrgs ?? DEFAULT_MAX_ORGS;
+  const me = opts?.maxFundingEdges ?? DEFAULT_MAX_FUNDING_EDGES;
+  let prioSig = '0';
+  if (opts?.priorityIds && opts.priorityIds.size > 0) {
+    let h = opts.priorityIds.size;
+    let c = 0;
+    for (const id of opts.priorityIds) {
+      h = Math.imul(h ^ hashString(id), 16777619) >>> 0;
+      if (++c >= 64) break;
+    }
+    prioSig = `${opts.priorityIds.size}:${h}`;
+  }
+  return `${mp}|${mo}|${me}|${prioSig}`;
+}
+
+export function buildUniverseLayout(dataset: AsehDataset, options?: UniverseLayoutOptions): UniverseLayout {
+  const optKey = makeOptionsKey(options);
+  let byOpts = layoutCacheByDataset.get(dataset);
+  if (byOpts) {
+    const hit = byOpts.get(optKey);
+    if (hit) return hit;
+  }
+
+  const maxRenderedProjects = Math.max(250, options?.maxRenderedProjects ?? DEFAULT_MAX_PROJECTS);
+  const maxRenderedOrgs = Math.max(150, options?.maxRenderedOrgs ?? DEFAULT_MAX_ORGS);
+  const maxFundingEdges = Math.max(300, options?.maxFundingEdges ?? DEFAULT_MAX_FUNDING_EDGES);
+  const priorityIds = options?.priorityIds;
+  const clusteredMode = dataset.projects.length > CLUSTERED_MODE_THRESHOLD;
 
   const clusters: UniverseCluster[] = DISCIPLINES.map((d) => ({
     id: d.id,
@@ -174,7 +265,7 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     }
   };
 
-  // 1. Funding Agencies & Foundations (Faceted crystalline octahedrons colored by primary discipline + segmented mix)
+  // 1. Funding Agencies & Foundations (Radiant multipointed starbursts colored by primary discipline + segmented mix)
   const funderPosByName = new Map<string, Vec3>();
   const funderIdByName = new Map<string, string>();
   const funders: UniverseNodeRecord[] = [];
@@ -237,15 +328,22 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     pushMultiSegments(nodeRec, size * 1.48);
   });
 
-  // 2. Research Projects (Spheres organized by discipline; interdisciplinary projects bridge clusters!)
+  // 2. Research Projects — Aggregate TRUE counts across ALL loaded records, then render an adaptive stratified subset
   const projects: UniverseNodeRecord[] = [];
   const projectPosById = new Map<string, Vec3>();
   const fundingEdges: UniverseLayout['edges']['funding'] = [];
 
-  dataset.projects.forEach((p: AsehProject) => {
-    const rng = mulberry32(hashString(p.id));
-    const observedLabels = [p.discipline || '', ...(p.topics || [])];
-    const classification = classifyDisciplines(observedLabels, p.title, p.id);
+  // Track subcluster bucket counts per discipline cluster using real source metadata
+  const subBucketCountsByCluster = new Map<DisciplineId, Map<string, number>>();
+  const candidatesByCluster = new Map<DisciplineId, Array<{ p: AsehProject; cls: DisciplineClassification; score: number }>>();
+  const priorityProjects: Array<{ p: AsehProject; cls: DisciplineClassification }> = [];
+
+  const totalLoadedProjects = dataset.projects.length;
+  const needsDisplayCap = totalLoadedProjects > maxRenderedProjects;
+
+  for (let i = 0; i < totalLoadedProjects; i++) {
+    const p = dataset.projects[i];
+    const classification = getCachedProjectClassification(p);
 
     if (classification.basis === 'observed') observedProjects += 1;
     else if (classification.basis === 'inferred') inferredProjects += 1;
@@ -254,6 +352,120 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     const primaryCluster = clusterById.get(classification.primaryId)!;
     primaryCluster.projectCount += 1;
     disciplineCounts[classification.primaryId] += 1;
+
+    // Subcluster bucket accumulation (honest sourceCategory/provider/year — never fabricated)
+    let bucketMap = subBucketCountsByCluster.get(classification.primaryId);
+    if (!bucketMap) {
+      bucketMap = new Map<string, number>();
+      subBucketCountsByCluster.set(classification.primaryId, bucketMap);
+    }
+    const bucket = deriveSubclusterBucket(p);
+    bucketMap.set(bucket, (bucketMap.get(bucket) || 0) + 1);
+
+    if (needsDisplayCap) {
+      if (priorityIds && priorityIds.has(p.id)) {
+        priorityProjects.push({ p, cls: classification });
+      } else {
+        let bucketArr = candidatesByCluster.get(classification.primaryId);
+        if (!bucketArr) {
+          bucketArr = [];
+          candidatesByCluster.set(classification.primaryId, bucketArr);
+        }
+        // Deterministic pseudo-random score with gentle boost for linked/funded projects so cross-links stay visible
+        const baseHash = hashString(p.id) / 4294967296;
+        const boost = (p.people && p.people.length > 0 ? 0.35 : 0) + (p.amount ? 0.12 : 0) + (p.orgs && p.orgs.length > 0 ? 0.08 : 0);
+        bucketArr.push({ p, cls: classification, score: baseHash + boost });
+      }
+    }
+  }
+
+  // Build materialized subcluster orbs (top 4 real buckets per discipline cluster)
+  const subclusters: UniverseSubcluster[] = [];
+  for (const cl of clusters) {
+    if (cl.projectCount === 0) continue;
+    const bucketMap = subBucketCountsByCluster.get(cl.id);
+    if (!bucketMap) continue;
+    const topBuckets = [...bucketMap.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    const orbitR = Math.max(7.5, cl.radius * 0.56);
+    topBuckets.forEach(([label, count], idx) => {
+      const ang = (idx / Math.max(1, topBuckets.length)) * Math.PI * 2 + hashString(cl.id) * 0.001;
+      const elevOffset = (idx % 2 === 0 ? 1 : -1) * 3.8;
+      subclusters.push({
+        id: `sub:${cl.id}:${label}`,
+        clusterId: cl.id,
+        label,
+        pos: {
+          x: cl.center.x + Math.cos(ang) * orbitR,
+          y: cl.center.y + elevOffset,
+          z: cl.center.z + Math.sin(ang) * orbitR,
+        },
+        radius: Math.max(1.25, Math.min(4.8, 0.95 + Math.log10(1 + count) * 0.85)),
+        color: cl.color,
+        projectCount: count,
+      });
+    });
+  }
+
+  // Determine exact rendered project list (all loaded if <= cap, else priority + proportional stratified sample)
+  let renderedProjectsSource: Array<{ p: AsehProject; cls: DisciplineClassification }>;
+  if (!needsDisplayCap) {
+    renderedProjectsSource = dataset.projects.map((p) => ({ p, cls: getCachedProjectClassification(p) }));
+  } else {
+    renderedProjectsSource = [];
+    const seen = new Set<string>();
+    const prioCap = Math.min(priorityProjects.length, maxRenderedProjects);
+    for (let i = 0; i < prioCap; i++) {
+      renderedProjectsSource.push(priorityProjects[i]);
+      seen.add(priorityProjects[i].p.id);
+    }
+    const remaining = Math.max(0, maxRenderedProjects - renderedProjectsSource.length);
+    if (remaining > 0) {
+      const nonEmptyClusters = clusters.filter((c) => (candidatesByCluster.get(c.id)?.length || 0) > 0);
+      const totalCand = nonEmptyClusters.reduce((acc, c) => acc + (candidatesByCluster.get(c.id)?.length || 0), 0);
+      let assigned = 0;
+      const quotas = nonEmptyClusters.map((c) => {
+        const len = candidatesByCluster.get(c.id)!.length;
+        const raw = (remaining * len) / Math.max(1, totalCand);
+        const minShare = Math.min(len, Math.max(8, Math.floor(remaining * 0.015)));
+        const q = Math.min(len, Math.max(minShare, Math.floor(raw)));
+        assigned += q;
+        return { id: c.id, len, quota: q };
+      });
+      // Trim proportionally if minimum shares pushed total above remaining
+      if (assigned > remaining) {
+        let excess = assigned - remaining;
+        quotas.sort((a, b) => b.quota - a.quota);
+        while (excess > 0) {
+          let trimmed = false;
+          for (const item of quotas) {
+            if (item.quota > 4 && excess > 0) {
+              item.quota -= 1;
+              excess -= 1;
+              trimmed = true;
+            }
+          }
+          if (!trimmed) break;
+        }
+      }
+      for (const item of quotas) {
+        const arr = candidatesByCluster.get(item.id)!;
+        arr.sort((a, b) => b.score - a.score);
+        const take = Math.min(arr.length, item.quota);
+        for (let i = 0; i < take; i++) {
+          if (seen.has(arr[i].p.id)) continue;
+          seen.add(arr[i].p.id);
+          renderedProjectsSource.push({ p: arr[i].p, cls: arr[i].cls });
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < renderedProjectsSource.length; i++) {
+    const { p, cls: classification } = renderedProjectsSource[i];
+    const rng = mulberry32(hashString(p.id));
+    const primaryCluster = clusterById.get(classification.primaryId)!;
 
     // Weighted centroid between relevant clusters (interdisciplinary projects naturally sit in the bridge zone!)
     let bx = 0, by = 0, bz = 0;
@@ -308,11 +520,11 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
       entity: { kind: 'project', item: p },
     };
     projects.push(projNode);
-    if (validAmt && validAmt > 400_000) {
+    if (validAmt && validAmt > 400_000 && multiSegments.length < 2400) {
       pushMultiSegments(projNode, size * 1.45);
     }
 
-    if (primaryFunder && fPos) {
+    if (primaryFunder && fPos && fundingEdges.length < maxFundingEdges) {
       const fId = funderIdByName.get(primaryFunder.name.toLowerCase()) || primaryFunder.name;
       const strength = validAmt ? Math.min(1, Math.max(0.22, Math.log10(Math.max(10_000, validAmt)) / 7)) : 0.25;
       fundingEdges.push({
@@ -324,7 +536,7 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
         color: classification.primaryColor,
       });
     }
-  });
+  }
 
   // 3. Scientists (Stylized 3D human sculptures positioned at the centroid of their actual projects)
   const scientists: UniverseNodeRecord[] = [];
@@ -375,17 +587,27 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
 
     for (const pid of s.projectIds.slice(0, 3)) {
       const pp = projectPosById.get(pid);
-      if (pp) {
+      if (pp && scientistEdges.length < 3000) {
         scientistEdges.push({ from: pos, to: pp, scientistId: s.id, projectId: pid, color: classification.primaryColor });
       }
     }
   });
 
-  // 4. Research Organizations & Universities (Cubes positioned near linked projects)
+  // 4. Research Organizations & Universities (Cubes positioned near linked projects; capped cleanly at high coverage)
   const institutions: UniverseNodeRecord[] = [];
   const institutionEdges: UniverseLayout['edges']['institution'] = [];
+  const renderedOrgsSource =
+    dataset.organizations.length > maxRenderedOrgs
+      ? [
+          ...dataset.organizations.filter((o) => priorityIds && priorityIds.has(o.id)),
+          ...[...dataset.organizations]
+            .filter((o) => !(priorityIds && priorityIds.has(o.id)))
+            .sort((a, b) => b.projectIds.length - a.projectIds.length)
+            .slice(0, Math.max(0, maxRenderedOrgs - (priorityIds ? priorityIds.size : 0))),
+        ].slice(0, maxRenderedOrgs)
+      : dataset.organizations;
 
-  dataset.organizations.forEach((o: OrganizationEntity) => {
+  renderedOrgsSource.forEach((o: OrganizationEntity) => {
     const rng = mulberry32(hashString(o.id));
     const classification = classifyDisciplines(o.disciplines, o.name, o.id);
 
@@ -424,13 +646,13 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
       entity: { kind: 'organization', item: o },
     };
     institutions.push(oNode);
-    if (o.projectIds.length >= 6) {
+    if (o.projectIds.length >= 6 && multiSegments.length < 2800) {
       pushMultiSegments(oNode, size * 1.45);
     }
 
     for (const pid of o.projectIds.slice(0, 2)) {
       const pp = projectPosById.get(pid);
-      if (pp) {
+      if (pp && institutionEdges.length < 2600) {
         institutionEdges.push({ from: pos, to: pp, orgId: o.id, projectId: pid, color: classification.primaryColor });
       }
     }
@@ -495,8 +717,26 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     }
   });
 
+  const renderedEdges =
+    fundingEdges.length + scientistEdges.length + institutionEdges.length + opportunityEdges.length;
+
   const layout: UniverseLayout = {
     clusters,
+    subclusters,
+    displayStats: {
+      loadedProjects: totalLoadedProjects,
+      displayedProjects: projects.length,
+      loadedFunders: dataset.funderDirectory.length,
+      displayedFunders: funders.length,
+      loadedOrgs: dataset.organizations.length,
+      displayedOrgs: institutions.length,
+      loadedScientists: dataset.scientists.length,
+      displayedScientists: scientists.length,
+      loadedOpportunities: dataset.opportunities.length,
+      displayedOpportunities: opportunities.length,
+      renderedEdges,
+      clusteredMode,
+    },
     funders,
     projects,
     scientists,
@@ -513,9 +753,9 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     funderPosByName,
     nodeCountByKind: {
       funder: funders.length,
-      project: projects.length,
+      project: totalLoadedProjects,
       scientist: scientists.length,
-      institution: institutions.length,
+      institution: dataset.organizations.length,
       opportunity: opportunities.length,
     },
     disciplineCounts,
@@ -527,7 +767,12 @@ export function buildUniverseLayout(dataset: AsehDataset): UniverseLayout {
     },
   };
 
-  cachedLayout = { snapshot: dataset.snapshot, layout };
+  if (!byOpts) {
+    byOpts = new Map<string, UniverseLayout>();
+    layoutCacheByDataset.set(dataset, byOpts);
+  }
+  if (byOpts.size > 4) byOpts.clear();
+  byOpts.set(optKey, layout);
   return layout;
 }
 

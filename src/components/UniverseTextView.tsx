@@ -13,6 +13,7 @@ import {
 import type { AsehDataset, SelectedEntity } from '../types/commons';
 import type { UniverseLayout, UniverseNodeKind, UniverseNodeRecord } from '../data/universeLayout';
 import type { DisciplineId } from '../data/disciplines';
+import { DISCIPLINE_BY_ID, classifyDisciplines } from '../data/disciplines';
 import { inferRegionFromRecord, type NlSearchResult } from '../data/nlSearchEngine';
 import { computeDeadlineInfo, formatExactMoney } from '../data/matchingEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
@@ -98,124 +99,169 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     }
   }, [nlResult?.query]);
 
-  // Build normalized rows sharing exact same filters & NL search results as 2D/3D Universe
-  const allRows = useMemo(() => {
-    const pool: UniverseNodeRecord[] = [];
-    if (nlResult || layers.funders) pool.push(...layout.funders);
-    if (nlResult || layers.opportunities) pool.push(...layout.opportunities);
-    if (nlResult || layers.projects) pool.push(...layout.projects);
-    if (nlResult || layers.scientists) pool.push(...layout.scientists);
-    if (nlResult || layers.institutions) pool.push(...layout.institutions);
+  // Build lightweight sortable entries across ALL loaded records (including overflow dataset.projects
+  // beyond the 3D/2D visual rendering cap) — heavy formatting happens lazily ONLY for the 25 visible rows!
+  type LightRow = {
+    id: string;
+    kind: UniverseNodeKind;
+    name: string;
+    disciplineLabel: string;
+    primaryColor: string;
+    classificationBasis: 'observed' | 'inferred' | 'missing';
+    relevance: number | null;
+    reason: string | null;
+    needsVerification: boolean;
+    sortAmount: number | null;
+    projectCount: number | null;
+    scientistCount: number | null;
+    oppCount: number | null;
+    deadlineDays: number | null;
+    dateStr: string | null;
+    locationHint: string;
+    nodeRecord: UniverseNodeRecord | null;
+    entity: SelectedEntity;
+  };
 
-    return pool
-      .filter((r) => {
-        if (hiddenDisciplines.has(r.classification.primaryId)) return false;
-        if (filterKind && r.kind !== filterKind) return false;
-        if (
-          filterDiscipline &&
-          r.classification.primaryId !== filterDiscipline &&
-          !r.classification.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16)
-        ) {
-          return false;
-        }
-        if (nlResult && !nlResult.directMatchIds.has(r.id)) return false;
-        return true;
-      })
-      .map((r) => {
-        let projectCount: number | null = null;
-        let scientistCount: number | null = null;
-        let oppCount: number | null = null;
-        let fundingLabel = 'Not reported';
-        let sortAmount: number | null = r.amount;
-        let deadlineDays: number | null = null;
-        let deadlineLabel = '—';
-        let dateStr: string | null = null;
-        let location = 'Not reported';
-        let subMeta = '';
-        let url: string | null = null;
-        let eligibilityText = '';
+  const allRows = useMemo<LightRow[]>(() => {
+    const out: LightRow[] = [];
+    const seenProjectIds = new Set<string>();
 
-        if (r.entity.kind === 'funder') {
-          const f = r.entity.item;
-          projectCount = f.snapshotProjectCount ?? f.loadedProjectIds.length;
-          oppCount = f.opportunityIds.length;
-          const sum = summarizeFundingByCurrency(f.loadedProjectIds, dataset);
-          fundingLabel = sum.label;
-          sortAmount = sum.maxSingle;
-          location = inferRegionFromRecord(f.providers.join(' '), f.name, f.url);
-          subMeta = `${f.role.replace('_', ' ')} · ${f.loadedProjectIds.length} in sample`;
-          url = safeHref(f.url);
-        } else if (r.entity.kind === 'opportunity') {
-          const op = r.entity.item;
-          const dl = computeDeadlineInfo(op.deadline, op.deadlineKind, op.status);
-          deadlineDays = dl.daysRemaining;
-          deadlineLabel = dl.daysRemaining !== null ? `${dl.displayDate} (${dl.shortLabel})` : dl.displayDate;
-          fundingLabel = op.max ? formatExactMoney(op.max, op.currency) : 'Not reported';
-          sortAmount = r.amount;
-          location = inferRegionFromRecord(op.provider, op.title, op.url);
-          subMeta = op.funders?.map((x) => x.name).join(', ') || op.provider || 'Unattributed agency';
-          url = safeHref(op.url);
-          eligibilityText = (op.eligibility || '').trim();
-        } else if (r.entity.kind === 'project') {
-          const p = r.entity.item;
-          fundingLabel = formatExactMoney(p.amount, p.currency) + (p.measure ? ` (${p.measure.replaceAll("_"," ")})` : "");
-          sortAmount = r.amount;
-          dateStr = p.start || p.year || null;
-          scientistCount = p.people?.length ?? null;
-          location = inferRegionFromRecord(p.provider, p.orgs?.map((o) => o.name).join(' ') || p.title, p.url);
-          subMeta = `${p.funders?.map((x) => x.name + (x.relation === 'administered_by' ? ' (administrator)' : '')).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
-          url = safeHref(p.url);
-        } else if (r.entity.kind === 'scientist') {
-          const s = r.entity.item;
-          projectCount = s.projectIds.length;
-          const sum = summarizeFundingByCurrency(s.projectIds, dataset);
-          fundingLabel = sum.label;
-          sortAmount = sum.maxSingle;
-          location = inferRegionFromRecord(s.provider, s.orgs.join(' '), s.url);
-          subMeta = s.orgs.slice(0, 2).join(', ') || 'Affiliation not reported';
-          url = safeHref(s.url);
-        } else if (r.entity.kind === 'organization') {
-          const o = r.entity.item;
-          projectCount = o.projectIds.length;
-          scientistCount = o.scientistIds.length;
-          const sum = summarizeFundingByCurrency(o.projectIds, dataset);
-          fundingLabel = sum.label;
-          sortAmount = sum.maxSingle;
-          location = inferRegionFromRecord('', o.name, o.url);
-          subMeta = o.funders.slice(0, 2).join(', ') || 'ASEH recorded org';
-          url = safeHref(o.url);
-        }
+    const matchesFilters = (
+      id: string,
+      kind: UniverseNodeKind,
+      primaryId: DisciplineId,
+      mixHasFilter: boolean
+    ) => {
+      if (hiddenDisciplines.has(primaryId)) return false;
+      if (filterKind && kind !== filterKind) return false;
+      if (filterDiscipline && primaryId !== filterDiscipline && !mixHasFilter) return false;
+      if (nlResult && !nlResult.directMatchIds.has(id)) return false;
+      return true;
+    };
 
-        return {
-          record: r,
-          relevance: nlResult?.scoreById.get(r.id) ?? null,
-          reason: nlResult?.reasonById.get(r.id) ?? null,
-          needsVerification: nlResult?.needsVerificationIds.has(r.id) ?? false,
-          projectCount,
-          scientistCount,
-          oppCount,
-          fundingLabel,
-          sortAmount,
-          deadlineDays,
-          deadlineLabel,
-          dateStr,
-          location,
-          subMeta,
-          url,
-          eligibilityText,
-        };
+    const pushNodeRecord = (r: UniverseNodeRecord) => {
+      if (r.kind === 'project') seenProjectIds.add(r.id);
+      const mixHit = filterDiscipline ? r.classification.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16) : true;
+      if (!matchesFilters(r.id, r.kind, r.classification.primaryId, mixHit)) return;
+
+      let projectCount: number | null = null;
+      let scientistCount: number | null = null;
+      let oppCount: number | null = null;
+      let deadlineDays: number | null = null;
+      let dateStr: string | null = null;
+      let locationHint = '';
+
+      if (r.entity.kind === 'funder') {
+        projectCount = r.entity.item.snapshotProjectCount ?? r.entity.item.loadedProjectIds.length;
+        oppCount = r.entity.item.opportunityIds.length;
+        locationHint = r.entity.item.providers.join(' ');
+      } else if (r.entity.kind === 'opportunity') {
+        const dl = computeDeadlineInfo(r.entity.item.deadline, r.entity.item.deadlineKind, r.entity.item.status);
+        deadlineDays = dl.daysRemaining;
+        locationHint = r.entity.item.provider || '';
+      } else if (r.entity.kind === 'project') {
+        dateStr = r.entity.item.start || r.entity.item.year || null;
+        scientistCount = r.entity.item.people?.length ?? null;
+        locationHint = r.entity.item.provider || '';
+      } else if (r.entity.kind === 'scientist') {
+        projectCount = r.entity.item.projectIds.length;
+        locationHint = r.entity.item.provider || '';
+      } else if (r.entity.kind === 'organization') {
+        projectCount = r.entity.item.projectIds.length;
+        scientistCount = r.entity.item.scientistIds.length;
+        locationHint = r.entity.item.name;
+      }
+
+      out.push({
+        id: r.id,
+        kind: r.kind,
+        name: r.label,
+        disciplineLabel: r.discipline,
+        primaryColor: r.classification.primaryColor,
+        classificationBasis: r.classification.basis,
+        relevance: nlResult?.scoreById.get(r.id) ?? null,
+        reason: nlResult?.reasonById.get(r.id) ?? null,
+        needsVerification: nlResult?.needsVerificationIds.has(r.id) ?? false,
+        sortAmount: r.amount,
+        projectCount,
+        scientistCount,
+        oppCount,
+        deadlineDays,
+        dateStr,
+        locationHint,
+        nodeRecord: r,
+        entity: r.entity,
       });
+    };
+
+    if (nlResult || layers.funders) layout.funders.forEach(pushNodeRecord);
+    if (nlResult || layers.opportunities) layout.opportunities.forEach(pushNodeRecord);
+    if (nlResult || layers.projects) layout.projects.forEach(pushNodeRecord);
+    if (nlResult || layers.scientists) layout.scientists.forEach(pushNodeRecord);
+    if (nlResult || layers.institutions) layout.institutions.forEach(pushNodeRecord);
+
+    // Overflow loaded projects beyond 3D/2D render cap — keeps Text View honest across 100k–304k loaded records!
+    if ((nlResult || layers.projects) && dataset.projects.length > layout.projects.length) {
+      for (let i = 0; i < dataset.projects.length; i++) {
+        const p = dataset.projects[i];
+        if (seenProjectIds.has(p.id)) continue;
+        if (nlResult && !nlResult.directMatchIds.has(p.id)) continue;
+        if (filterKind && filterKind !== 'project') continue;
+
+        const hasDiscFilter = !!filterDiscipline || hiddenDisciplines.size > 0;
+        const rawDisc = (p.discipline || '').trim();
+        let primaryId: DisciplineId = 'unclassified';
+        let primaryColor = DISCIPLINE_BY_ID.get('unclassified')!.color;
+        let basis: 'observed' | 'inferred' | 'missing' = 'missing';
+        if (hasDiscFilter) {
+          const cls = classifyDisciplines([rawDisc, ...(p.topics || [])], p.title, p.id);
+          primaryId = cls.primaryId;
+          primaryColor = cls.primaryColor;
+          basis = cls.basis;
+          const mixHit = filterDiscipline ? cls.mix.some((m) => m.id === filterDiscipline && m.weight >= 0.16) : true;
+          if (!matchesFilters(p.id, 'project', primaryId, mixHit)) continue;
+        } else if (rawDisc && rawDisc.toLowerCase() !== 'unclassified') {
+          basis = 'observed';
+        }
+
+        const amtNum = p.amount !== null && p.amount !== undefined && p.amount !== '' ? Number(p.amount) : null;
+        const validAmt = amtNum && Number.isFinite(amtNum) && amtNum > 0 ? amtNum : null;
+
+        out.push({
+          id: p.id,
+          kind: 'project',
+          name: p.title,
+          disciplineLabel: rawDisc || 'Unclassified',
+          primaryColor,
+          classificationBasis: basis,
+          relevance: nlResult?.scoreById.get(p.id) ?? null,
+          reason: nlResult?.reasonById.get(p.id) ?? null,
+          needsVerification: false,
+          sortAmount: validAmt,
+          projectCount: null,
+          scientistCount: p.people?.length ?? null,
+          oppCount: null,
+          deadlineDays: null,
+          dateStr: p.start || p.year || null,
+          locationHint: p.provider || '',
+          nodeRecord: null,
+          entity: { kind: 'project', item: p },
+        });
+      }
+    }
+
+    return out;
   }, [dataset, layout, layers, hiddenDisciplines, filterKind, filterDiscipline, nlResult]);
 
   // Tab counts
   const tabCounts = useMemo(() => {
     const c = { all: allRows.length, funder: 0, opportunity: 0, project: 0, scientist: 0, institution: 0 };
     for (const row of allRows) {
-      if (row.record.kind === 'funder') c.funder++;
-      else if (row.record.kind === 'opportunity') c.opportunity++;
-      else if (row.record.kind === 'project') c.project++;
-      else if (row.record.kind === 'scientist') c.scientist++;
-      else if (row.record.kind === 'institution') c.institution++;
+      if (row.kind === 'funder') c.funder++;
+      else if (row.kind === 'opportunity') c.opportunity++;
+      else if (row.kind === 'project') c.project++;
+      else if (row.kind === 'scientist') c.scientist++;
+      else if (row.kind === 'institution') c.institution++;
     }
     return c;
   }, [allRows]);
@@ -223,12 +269,12 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
   const effectiveSortKey: SortKey = sortKey;
 
   const filteredAndSorted = useMemo(() => {
-    const list = tab === 'all' ? allRows : allRows.filter((x) => x.record.kind === tab);
+    const list = tab === 'all' ? allRows : allRows.filter((x) => x.kind === tab);
     const mult = sortDir === 'asc' ? 1 : -1;
 
     const cmpNullableNum = (a: number | null, b: number | null) => {
       if (a === null && b === null) return 0;
-      if (a === null) return 1; // ALWAYS keep missing values at bottom!
+      if (a === null) return 1;
       if (b === null) return -1;
       return (a - b) * mult;
     };
@@ -247,7 +293,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         case 'relevance':
           return cmpNullableNum(a.relevance, b.relevance);
         case 'name':
-          return a.record.label.localeCompare(b.record.label) * mult;
+          return a.name.localeCompare(b.name) * mult;
         case 'amount':
           return cmpNullableNum(a.sortAmount, b.sortAmount);
         case 'projects':
@@ -259,9 +305,9 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         case 'date':
           return cmpNullableStr(a.dateStr, b.dateStr);
         case 'discipline':
-          return a.record.discipline.localeCompare(b.record.discipline) * mult;
+          return a.disciplineLabel.localeCompare(b.disciplineLabel) * mult;
         case 'location':
-          return cmpNullableStr(a.location, b.location);
+          return cmpNullableStr(a.locationHint || 'Not reported', b.locationHint || 'Not reported') * mult;
         default:
           return 0;
       }
@@ -270,7 +316,87 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
-  const pageRows = filteredAndSorted.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  // Lazy rich formatting ONLY for the 25 rows currently on screen
+  const pageRows = useMemo(() => {
+    return filteredAndSorted.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE).map((r) => {
+      let fundingLabel = 'Not reported';
+      let deadlineLabel = '—';
+      let location = 'Not reported';
+      let subMeta = '';
+      let url: string | null = null;
+      let record = r.nodeRecord;
+
+      if (r.entity.kind === 'funder') {
+        const f = r.entity.item;
+        fundingLabel = summarizeFundingByCurrency(f.loadedProjectIds, dataset).label;
+        location = inferRegionFromRecord(f.providers.join(' '), f.name, f.url);
+        subMeta = `${f.role.replace('_', ' ')} · ${f.loadedProjectIds.length} loaded`;
+        url = safeHref(f.url);
+      } else if (r.entity.kind === 'opportunity') {
+        const op = r.entity.item;
+        const dl = computeDeadlineInfo(op.deadline, op.deadlineKind, op.status);
+        deadlineLabel = dl.daysRemaining !== null ? `${dl.displayDate} (${dl.shortLabel})` : dl.displayDate;
+        fundingLabel = op.max ? formatExactMoney(op.max, op.currency) : 'Not reported';
+        location = inferRegionFromRecord(op.provider, op.title, op.url);
+        subMeta = op.funders?.map((x) => x.name).join(', ') || op.provider || 'Unattributed agency';
+        url = safeHref(op.url);
+      } else if (r.entity.kind === 'project') {
+        const p = r.entity.item;
+        const cls = record ? record.classification : classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id);
+        fundingLabel = formatExactMoney(p.amount, p.currency) + (p.measure ? ` (${p.measure.replaceAll('_', ' ')})` : '');
+        location = inferRegionFromRecord(p.provider, p.orgs?.map((o) => o.name).join(' ') || p.title, p.url);
+        subMeta = `${p.funders?.map((x) => x.name + (x.relation === 'administered_by' ? ' (administrator)' : '')).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
+        url = safeHref(p.url);
+        if (!record) {
+          const cl = layout.clusters.find((c) => c.id === cls.primaryId) || layout.clusters[0];
+          record = {
+            id: p.id,
+            kind: 'project',
+            label: p.title,
+            subtitle: `${DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel} (${cls.basis}) · ${p.status || 'unknown'}`,
+            pos: cl.center,
+            size: 0.35,
+            clusterId: cls.primaryId,
+            discipline: p.discipline || DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel,
+            classification: cls,
+            amount: r.sortAmount,
+            currency: p.currency || null,
+            searchText: p._search,
+            entity: { kind: 'project', item: p },
+          };
+        }
+      } else if (r.entity.kind === 'scientist') {
+        const s = r.entity.item;
+        fundingLabel = summarizeFundingByCurrency(s.projectIds, dataset).label;
+        location = inferRegionFromRecord(s.provider, s.orgs.join(' '), s.url);
+        subMeta = s.orgs.slice(0, 2).join(', ') || 'Affiliation not reported';
+        url = safeHref(s.url);
+      } else if (r.entity.kind === 'organization') {
+        const o = r.entity.item;
+        fundingLabel = summarizeFundingByCurrency(o.projectIds, dataset).label;
+        location = inferRegionFromRecord('', o.name, o.url);
+        subMeta = o.funders.slice(0, 2).join(', ') || 'ASEH recorded org';
+        url = safeHref(o.url);
+      }
+
+      return {
+        record: record!,
+        relevance: r.relevance,
+        reason: r.reason,
+        needsVerification: r.needsVerification,
+        projectCount: r.projectCount,
+        scientistCount: r.scientistCount,
+        oppCount: r.oppCount,
+        fundingLabel,
+        deadlineLabel,
+        dateStr: r.dateStr,
+        location,
+        subMeta,
+        url,
+      };
+    });
+  }, [filteredAndSorted, safePage, dataset, layout.clusters]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -556,7 +682,15 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         <div>
           Showing {(safePage * PAGE_SIZE + (pageRows.length ? 1 : 0)).toLocaleString('en-US')}–
           {(safePage * PAGE_SIZE + pageRows.length).toLocaleString('en-US')} of{' '}
-          {filteredAndSorted.length.toLocaleString('en-US')} · Counts reflect ASEH sample, not full org size
+          {filteredAndSorted.length.toLocaleString('en-US')}
+          {dataset.coverage && (
+            <>
+              {' '}· Loaded {dataset.coverage.selectedInternational.toLocaleString('en-US')} /{' '}
+              {dataset.coverage.availableInternational.toLocaleString('en-US')} international (+baseline) ·{' '}
+              {dataset.coverage.isFullArchive ? 'Full archive loaded' : 'Search covers loaded subset'}
+            </>
+          )}
+          {!dataset.coverage && ' · Counts reflect loaded records, not full org size'}
         </div>
         <div className="flex items-center gap-2">
           <button

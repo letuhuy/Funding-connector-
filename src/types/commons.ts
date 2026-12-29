@@ -155,9 +155,25 @@ export interface ExpansionManifest {
   sources: AsehSource[];
   batches: ExpansionBatch[];
 }
+export interface CoverageMetadata {
+  percent: number; // 1..100
+  availableInternational: number; // total records in expansion manifest (e.g. 304578)
+  loadedInternationalPool: number; // distinct international records downloaded/cached in memory
+  selectedInternational: number; // deterministic stratified prefix currently included in dataset.projects
+  baselineProjects: number; // baseline ASEH display subset count
+  loadedBatches: number;
+  cachedBatches: number;
+  totalBatches: number;
+  providersLoaded: Record<string, number>;
+  yearsLoaded: number;
+  searchScope: 'loaded_subset' | 'full_archive';
+  isFullArchive: boolean;
+}
+
 export interface AsehDataset {
   expansion?: ExpansionManifest;
   activeBatch?: string;
+  coverage?: CoverageMetadata;
   snapshot: string;
   stats: AsehStats;
   sources: AsehSource[];

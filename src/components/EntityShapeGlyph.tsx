@@ -15,14 +15,15 @@ export const EntityShapeGlyph: React.FC<{
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <polygon
-            points="8,1 14,8 8,15 2,8"
+            points="8,0.8 9.6,4.2 13.1,2.9 11.8,6.4 15.2,8 11.8,9.6 13.1,13.1 9.6,11.8 8,15.2 6.4,11.8 2.9,13.1 4.2,9.6 0.8,8 4.2,6.4 2.9,2.9 6.4,4.2"
             fill={color}
-            fillOpacity={0.88}
+            fillOpacity={0.94}
             stroke="#ffffff"
-            strokeOpacity={0.5}
-            strokeWidth={0.8}
+            strokeOpacity={0.55}
+            strokeWidth={0.55}
+            strokeLinejoin="round"
           />
-          <line x1="2" y1="8" x2="14" y2="8" stroke="#ffffff" strokeOpacity={0.38} strokeWidth={0.7} />
+          <circle cx="8" cy="8" r="1.5" fill="#ffffff" fillOpacity={0.55} />
         </svg>
       );
     case 'scientist':

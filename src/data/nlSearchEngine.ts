@@ -601,12 +601,108 @@ export function runUniverseNlSearch(
     reasonById.set(rec.id, matchedReasons.join(' · ') || 'Matches structured filter');
   }
 
+  // Fast overflow pass: when the visual layout caps rendered projects/orgs at high coverage,
+  // still evaluate ALL remaining loaded dataset.projects so search covers 100% of loaded records.
+  const canSearchOverflowProjects =
+    dataset.projects.length > layout.projects.length &&
+    (parsed.entityKinds.length === 0 || parsed.entityKinds.includes('project')) &&
+    parsed.maxDeadlineDays === null &&
+    !parsed.requirePhilanthropic;
+
+  const extraProjectMatchIds = new Set<string>();
+  if (canSearchOverflowProjects) {
+    const inPool = new Set<string>();
+    for (const r of layout.projects) inPool.add(r.id);
+
+    const hasTheme = parsed.themeTerms.length > 0;
+    const hasHardOnly =
+      !hasTheme &&
+      (parsed.minAmount !== null ||
+        parsed.maxAmount !== null ||
+        parsed.geoLabel !== null ||
+        parsed.entityKinds.length > 0 ||
+        parsed.disciplines.length > 0);
+    const relatedTerms = parsed.expandedTerms.filter((t) => !parsed.themeTerms.includes(t));
+
+    for (let i = 0; i < dataset.projects.length; i++) {
+      const p = dataset.projects[i];
+      if (inPool.has(p.id)) continue;
+
+      const amtNum = p.amount !== null && p.amount !== undefined && p.amount !== '' ? Number(p.amount) : null;
+      const validAmt = amtNum && Number.isFinite(amtNum) && amtNum > 0 ? amtNum : null;
+      if (parsed.minAmount !== null && (validAmt === null || validAmt < parsed.minAmount)) continue;
+      if (parsed.maxAmount !== null && (validAmt === null || validAmt > parsed.maxAmount)) continue;
+
+      if (parsed.geoTerms.length > 0) {
+        const geoTxt = `${p.provider || ''} ${p.url || ''} ${p.orgs?.map((x) => x.name).join(' ') || ''} ${p.funders?.map((f) => f.name).join(' ') || ''}`.toLowerCase();
+        if (!parsed.geoTerms.some((gt) => geoTxt.includes(gt))) continue;
+      }
+
+      const semSim = semanticScores?.get(p.id);
+      const rawLower = (p._search || p.title || '').toLowerCase();
+      // Fast bailout before full normalization when neither semantic hit nor any expanded term could match
+      let maybeHit = semSim !== undefined || hasHardOnly;
+      if (!maybeHit && hasTheme) {
+        for (let t = 0; t < parsed.themeTerms.length; t++) {
+          const tok = parsed.themeTerms[t];
+          if (rawLower.includes(tok.slice(0, Math.min(tok.length, 4)))) { maybeHit = true; break; }
+        }
+        if (!maybeHit) {
+          for (let t = 0; t < relatedTerms.length; t++) {
+            const tok = relatedTerms[t];
+            if (rawLower.includes(tok.slice(0, Math.min(tok.length, 4)))) { maybeHit = true; break; }
+          }
+        }
+      }
+      if (!maybeHit) continue;
+
+      const txt = normalizeTopicText(rawLower);
+      let score = 0;
+      const matchedReasons: string[] = [];
+      let exactTermHits = 0;
+      let conceptHits = 0;
+
+      if (hasTheme && containsTopic(txt, queryTopic)) {
+        score += 30;
+        matchedReasons.push('Exact / spelling match');
+      }
+      for (const term of parsed.themeTerms) {
+        if (containsTopic(txt, term)) {
+          const idf = Math.log(1 + (N - (df.get(term) || 0) + 0.5) / ((df.get(term) || 0) + 0.5));
+          score += 12 + Math.min(20, idf * 4.5);
+          exactTermHits += 1;
+        }
+      }
+      if (exactTermHits > 0) matchedReasons.push(`Matches: ${parsed.themeTerms.filter((t) => containsTopic(txt, t)).slice(0, 3).join(', ')}`);
+      for (const term of relatedTerms) {
+        if (containsTopic(txt, term)) {
+          score += 6;
+          conceptHits += 1;
+        }
+      }
+      if (semSim !== undefined) {
+        score += 32 * semSim;
+        matchedReasons.push(`AI semantic similarity: ${semSim.toFixed(2)}`);
+      }
+      if (!hasHardOnly && hasTheme && exactTermHits === 0 && conceptHits === 0 && semSim === undefined) continue;
+
+      const finalScore = Math.min(100, Math.round(score > 0 ? Math.min(99, 24 + score) : 65));
+      directMatchIds.add(p.id);
+      extraProjectMatchIds.add(p.id);
+      scoreById.set(p.id, finalScore);
+      reasonById.set(p.id, matchedReasons.join(' · ') || 'Matches loaded project archive filter');
+    }
+  }
+
   // Keep all direct matches available to both the graph and paginated text view.
   const rankedIds = [...directMatchIds].sort((a, b) => (scoreById.get(b) || 0) - (scoreById.get(a) || 0));
   const keptDirect = directMatchIds;
   const matchCounts: Partial<Record<UniverseNodeKind, number>> = {};
   for (const r of pool) {
     if (keptDirect.has(r.id)) matchCounts[r.kind] = (matchCounts[r.kind] || 0) + 1;
+  }
+  if (extraProjectMatchIds.size > 0) {
+    matchCounts.project = (matchCounts.project || 0) + extraProjectMatchIds.size;
   }
 
   // Build contextual neighbors (e.g., funders of matched calls, scientists/orgs linked to matched projects)
