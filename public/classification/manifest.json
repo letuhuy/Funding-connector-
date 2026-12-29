@@ -1,0 +1,376 @@
+{
+  "version": "ASEH-Phase2B-0.2.2",
+  "inputSqliteSha256": [
+    "8817394e4f85fe5513e6ddf479d286261213752ff6db9ad0507f4ffc6bcc93a9",
+    "f4760afdcbb1ecc07ff09dafd54b066df45a34b9292a9d3e14c4a3a649ecaaeb"
+  ],
+  "domains": [
+    "Arts & Humanities",
+    "Social & Policy",
+    "Life & Health",
+    "Agri & Ecology",
+    "Climate & Earth",
+    "Computing & Math",
+    "Engineering & Energy",
+    "Physics & Space",
+    "Chemistry & Materials"
+  ],
+  "subdisciplines": [
+    "Archaeology",
+    "History",
+    "Languages & Literature",
+    "Philosophy & Religion",
+    "Arts, Culture & Heritage",
+    "Anthropology",
+    "Economics & Business",
+    "Politics, Law & Policy",
+    "Sociology & Demography",
+    "Psychology",
+    "Education",
+    "Area Studies",
+    "Molecular & Cell Biology",
+    "Genetics & Development",
+    "Microbiology",
+    "Medicine & Health",
+    "Biomedical Engineering",
+    "Agriculture & Environment",
+    "Animal Science",
+    "Ecology & Biodiversity",
+    "Food & Nutrition",
+    "Plant & Crop Science",
+    "Climate & Atmosphere",
+    "Geoscience",
+    "Marine & Freshwater",
+    "Environment & Pollution",
+    "Computer & Information Science",
+    "Mathematics & Complexity",
+    "Energy",
+    "Civil & Environmental Engineering",
+    "Mechanical & Manufacturing",
+    "Electrical & Systems Engineering",
+    "Process Engineering",
+    "Instrumentation",
+    "Astronomy & Space",
+    "Particle & Nuclear Physics",
+    "Atomic, Optical & Quantum Physics",
+    "Chemistry & Catalysis",
+    "Materials Science"
+  ],
+  "statuses": [
+    "provider_crosswalk",
+    "source_relationship_crosswalk",
+    "inferred",
+    "inferred_transfer_unvalidated",
+    "candidate"
+  ],
+  "files": [
+    {
+      "path": "cordis-00.json.gz",
+      "provider": "CORDIS",
+      "count": 6500,
+      "bytes": 40410,
+      "sha256": "9b915330ee093308424616f9426a405a178ba6d3c37a076b61cdc03ab12150e5",
+      "decodedBytes": 271416,
+      "decodedSha256": "da6ac12322fd55619d83b425334d11ec0fcd07f2eeaeafb384f10daf122d674e"
+    },
+    {
+      "path": "cordis-01.json.gz",
+      "provider": "CORDIS",
+      "count": 6500,
+      "bytes": 40547,
+      "sha256": "2c37b34f83961f31ca005a16d62d4bcf21c6eb02037834fd7fc07af97d30352e",
+      "decodedBytes": 271403,
+      "decodedSha256": "ad03dc8b148226df1731030c46115edd46f682675bdc7bb2e4cb68479dc0c8b0"
+    },
+    {
+      "path": "cordis-02.json.gz",
+      "provider": "CORDIS",
+      "count": 6500,
+      "bytes": 40283,
+      "sha256": "15466543992623342221a28ebc2f2dd66c84e3b79d0ba5561b17d66f44ad7e3b",
+      "decodedBytes": 254227,
+      "decodedSha256": "879661d7fe29755462d22c9465c5a0349c0ac56ef1ae24b4297de3ae1bd9d6c4"
+    },
+    {
+      "path": "cordis-03.json.gz",
+      "provider": "CORDIS",
+      "count": 6500,
+      "bytes": 40178,
+      "sha256": "b385da2bcdf020d174afc068143c00513770ae88d2e7d3f7d5100ab7e3e79341",
+      "decodedBytes": 252081,
+      "decodedSha256": "674843f0bedec38c6c0ba581bfd6dd2900f58e57331344c1422478b903c92449"
+    },
+    {
+      "path": "cordis-04.json.gz",
+      "provider": "CORDIS",
+      "count": 2625,
+      "bytes": 16406,
+      "sha256": "170f301805060b4cf5ba53d5f7ce9e54202d3ba8480c108318f1ea95ff571c0c",
+      "decodedBytes": 101789,
+      "decodedSha256": "f8c88d293e27c7bf437b5c3f4f3aaeb9e38dd5bab6e038856b6531a4a81dbbaa"
+    },
+    {
+      "path": "nih-00.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34923,
+      "sha256": "16c7af0ede010a46bf665b7269619ed5db250c9e8807b82d212e95160662742b",
+      "decodedBytes": 278686,
+      "decodedSha256": "bad341aabb9f154eb41eed9f789c3dee5b0006002a5fc1d01bcfd1caaad5395e"
+    },
+    {
+      "path": "nih-01.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34277,
+      "sha256": "7c065852ce6d2d1d753224963a1a37eda8021e27da02adf85b25505aed36b751",
+      "decodedBytes": 278586,
+      "decodedSha256": "b19d38f3a20ae606710930824e367e309f7fc25ed69cda991d5e6ca7323500ac"
+    },
+    {
+      "path": "nih-02.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34475,
+      "sha256": "31bc4b5764b8f037f7d16741f3e390a72ae46d91fdfc3838d41e4832e12d235a",
+      "decodedBytes": 278536,
+      "decodedSha256": "908082270397bbca471eec1c3a7396b1b2b663deb00faf37a57564263b469856"
+    },
+    {
+      "path": "nih-03.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34124,
+      "sha256": "0a4df40c0c9a1b7e8c3fce2f7ae68809a2def484d9da5b020189ce83e125cab5",
+      "decodedBytes": 278295,
+      "decodedSha256": "1e0ca2bfe047f0c42df508312522831b48b838b916df70bf2911574ecb993585"
+    },
+    {
+      "path": "nih-04.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34770,
+      "sha256": "e48b2a217bc2bd10dc7f353f557717c04ddb9141a70e193d6783c1ce9fd7b58c",
+      "decodedBytes": 278441,
+      "decodedSha256": "58972138bea0bf12ba46db0cad76d4965e2771d20686eadfbb099f94025c528d"
+    },
+    {
+      "path": "nih-05.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34558,
+      "sha256": "d6d36b14bc868d1c49258713b7ee695610753af3823e1237df2e6131d2eacf9f",
+      "decodedBytes": 278650,
+      "decodedSha256": "8f82c7fb58f7f845af51ed50948cd5a36c91730d61f8a25caf378ddb7b0a44e7"
+    },
+    {
+      "path": "nih-06.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34288,
+      "sha256": "05475adc3853d23545aef99aa3d36216f311875bab8fdfc3898841b6ad865f57",
+      "decodedBytes": 278511,
+      "decodedSha256": "ce951887acb3147a0ebde56575a3bf8a0d2bf7e08d6c062acccc346628224121"
+    },
+    {
+      "path": "nih-07.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34540,
+      "sha256": "2699d0e6e421c528923fc21fad59926bece62ca6dd1b3ab9cb56b9b91acb5522",
+      "decodedBytes": 278419,
+      "decodedSha256": "6a89f707baeeea5162abe7b30c601006e642510ae6eb1d1010292122440682ed"
+    },
+    {
+      "path": "nih-08.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34185,
+      "sha256": "1342237693039099de0b136c63d403ce3cd7ba5915acd05988413cf93aa28973",
+      "decodedBytes": 278284,
+      "decodedSha256": "e2018a8bcfba28085fd8651bd5806d5bd32c5a670258d8ff0e0c4fb0a92bcfef"
+    },
+    {
+      "path": "nih-09.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34319,
+      "sha256": "9ade26febb85452592a0e363284c3260f414e56d84bb1e8efef4e6ea6705b4bc",
+      "decodedBytes": 278372,
+      "decodedSha256": "cbf81250aba3aef17efd4ab746e0acac894edc57bb987d7e57a25ba49fff9c35"
+    },
+    {
+      "path": "nih-10.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34792,
+      "sha256": "d5d99fb2690d0db3af637675c4f61612762cdcb8e921c26c16d5676632e90120",
+      "decodedBytes": 278581,
+      "decodedSha256": "c5731dc5e29f55c59ef5517a29d1499542f4ae947b74cd59eaab194def663f0e"
+    },
+    {
+      "path": "nih-11.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34881,
+      "sha256": "39ca2b3095ce93fab0e9bdc006a8b38a739c165e5502938130b8237baa1e48e9",
+      "decodedBytes": 278610,
+      "decodedSha256": "22c207c9f5b598b4722464c2d357291fee40e39ca8a35fd5b107ff30fcde6559"
+    },
+    {
+      "path": "nih-12.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34315,
+      "sha256": "3c7e23e6e4929cb0bd482c52172c279c76215405a4df52dce2863e33ccb19f36",
+      "decodedBytes": 278587,
+      "decodedSha256": "93f76386e73bbfe68dda6ba3bf425015cd006419dfc6bafb5a280c99055a3ede"
+    },
+    {
+      "path": "nih-13.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34157,
+      "sha256": "d709be07edaa186ac3c48cf4fba29f76ac27cdbaa2369a92371e81a26cbee4ec",
+      "decodedBytes": 278409,
+      "decodedSha256": "2d61d2732bc465d05ee8d1443499482c7e698e4dcda1ec9494af891a292c9829"
+    },
+    {
+      "path": "nih-14.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 34180,
+      "sha256": "51269a3e7620e94b8f38408c2d0c5371e6a2de0c067853b9ddc7c6c45807e7f5",
+      "decodedBytes": 278333,
+      "decodedSha256": "13a63debf88bffc5aa4daef87f32cc2c07f1d0e36cf3ea67eb84ac4f57478066"
+    },
+    {
+      "path": "nih-15.json.gz",
+      "provider": "NIH",
+      "count": 6500,
+      "bytes": 35950,
+      "sha256": "082b0781225ae3b215e6b009b4a9a168b0092596862da878f86e350143a7989c",
+      "decodedBytes": 278414,
+      "decodedSha256": "d1ac5f34592011957772651a545633782e7289e6253712f095044fe7615437dd"
+    },
+    {
+      "path": "nih-16.json.gz",
+      "provider": "NIH",
+      "count": 314,
+      "bytes": 2190,
+      "sha256": "1708c8d1d26f89ece77ce9c69e43acf940dc2582e23b86da0e0b85e44e69557b",
+      "decodedBytes": 13416,
+      "decodedSha256": "ca5948687cb8d6ef658b37bd57f6685ac37c8813d68b2559f6ef503445e681ec"
+    },
+    {
+      "path": "nsf-00.json.gz",
+      "provider": "NSF",
+      "count": 5,
+      "bytes": 116,
+      "sha256": "496a504100e93dc73ec3d2d75877d76a5abb15f2cee3c8d4a0fe84bc04e91581",
+      "decodedBytes": 174,
+      "decodedSha256": "2770f451343ce69a45035e6a7d35f1456324873895b965628afe4e493d008e0d"
+    },
+    {
+      "path": "ukri-00.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160883,
+      "sha256": "2d4feb0bee27ef23084afe6309f4d9a0d0ebe6feb4975759eac8fc5e03072101",
+      "decodedBytes": 447501,
+      "decodedSha256": "9d342ada75f691e28d266485ee48da252123d3f139f5f18973aed29c96a59ceb"
+    },
+    {
+      "path": "ukri-01.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160886,
+      "sha256": "8df2ec8c8dd9e1dfd956590e4ca44f17d3cc79ebed62d2e7f1f67678e742e1b3",
+      "decodedBytes": 447711,
+      "decodedSha256": "fbd1ce9a774dd37e635d50a63433b2e1641be713720c986a8bdc78a989ece273"
+    },
+    {
+      "path": "ukri-02.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160691,
+      "sha256": "dd7b7d72784982af624cb2c55bae984e5089c7669485164177cfc56a2de16c98",
+      "decodedBytes": 447695,
+      "decodedSha256": "c7c9809c1888fb064d5ce9e965ff9d7109d19dfcebea4cb61d32f9e6c633212b"
+    },
+    {
+      "path": "ukri-03.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160901,
+      "sha256": "5f219e0abc69d5cf805f9140e4707d2f985c038bfc91e54b2812f12b256fa52c",
+      "decodedBytes": 447895,
+      "decodedSha256": "019f70af6e8bf8f19012070916acf2b0f2c6f340edb5d4f0867a74d22183e5a1"
+    },
+    {
+      "path": "ukri-04.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160998,
+      "sha256": "32dbcb445d1ec4f13ad3cab0fbf02e9d6b9113956e497f0397d07d6a80f6f9ba",
+      "decodedBytes": 447852,
+      "decodedSha256": "ccd6f54239e738047e99824ee7ff97d4a076ad821ed938d4b6ac7aede9be2ad7"
+    },
+    {
+      "path": "ukri-05.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160797,
+      "sha256": "6682b322ed28103081db2f91f9caa0967c0c359b932fccbc90daa2aefc7eede6",
+      "decodedBytes": 447349,
+      "decodedSha256": "8ff1ce20b2d9c6192acb6e72fca3536fdfba439be651230950eaf6591d2faa1d"
+    },
+    {
+      "path": "ukri-06.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160674,
+      "sha256": "3ac96835cc72344a2681fd375c7321b6a5d26e364a8c28f679de70e8b9d24ea7",
+      "decodedBytes": 447334,
+      "decodedSha256": "e6bdaf0c54eafe5996525245424f71f7640b88a96ed11d7077f3a6cc9732e462"
+    },
+    {
+      "path": "ukri-07.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 161050,
+      "sha256": "8738195a7d45b0f9af4b2ac5505ec8645139b3e0e6d9798521cde531cc23bd5c",
+      "decodedBytes": 447989,
+      "decodedSha256": "bf10cf765d13be7a45d8ee80f67df5be1cb53cd93a2346b426bfcd8f4bb1082b"
+    },
+    {
+      "path": "ukri-08.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160781,
+      "sha256": "bf9aecbb523620b2da5f22a5faf10c832650820c9c23049549912accdbfa732c",
+      "decodedBytes": 447733,
+      "decodedSha256": "e17094fb70a16db78b7b2faeb3707266a463523fb204e56a20011ad0352ff0dc"
+    },
+    {
+      "path": "ukri-09.json.gz",
+      "provider": "UKRI",
+      "count": 6500,
+      "bytes": 160954,
+      "sha256": "ad43bd163fdbd88ec057dd6d8dec4e443660016ba76d74768d64a2d7f069c11d",
+      "decodedBytes": 447717,
+      "decodedSha256": "78dcc0d0acb9883d12394f32d21b101ffd79cc0b42658706c451345dc4aa3ad3"
+    },
+    {
+      "path": "ukri-10.json.gz",
+      "provider": "UKRI",
+      "count": 2574,
+      "bytes": 64039,
+      "sha256": "1d686b303128995cdb12ece357ccfa062543db6b9adb5a1e640b3fd82ad690bc",
+      "decodedBytes": 177328,
+      "decodedSha256": "7404f25245f5935d3511e3aa990541e6dbf28c3574bae0c16e506e15574ca3cc"
+    }
+  ],
+  "records": 200518,
+  "minCandidateConfidence": 0.6
+}

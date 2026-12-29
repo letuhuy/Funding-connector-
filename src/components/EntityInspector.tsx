@@ -21,7 +21,7 @@ import {
   formatExactMoney,
   interpolateCompatibilityColor,
 } from '../data/matchingEngine';
-import { classifyDisciplines, type DisciplineClassification } from '../data/disciplines';
+import { classifyDisciplines, classifyProjectDiscipline, projectDisciplineBasis, type DisciplineClassification } from '../data/disciplines';
 
 interface EntityInspectorProps {
   entity: SelectedEntity | null;
@@ -154,7 +154,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     </div>
   );
 
-  const renderDisciplineMix = (classification: DisciplineClassification) => (
+  const renderDisciplineMix = (classification: DisciplineClassification, provenance?: string) => (
     <div className="py-2.5 border-y border-[#E2DFD7] dark:border-[#1E293B] space-y-2">
       <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
         <span className="uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0]">
@@ -169,11 +169,11 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 : 'text-[#64748B] dark:text-[#94A3B8]'
           }
         >
-          {classification.basis === 'observed'
+          {provenance || (classification.basis === 'observed'
             ? 'Observed source labels'
             : classification.basis === 'inferred'
               ? 'Inferred from text'
-              : 'Missing / Unclassified'}
+              : 'Missing / Unclassified')}
         </span>
       </div>
       <div className="flex h-2 w-full rounded-full overflow-hidden bg-[#E8E5DD] dark:bg-[#1E293B]">
@@ -491,7 +491,18 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
               </div>
 
               {p.sourceCategory && <div className="text-xs text-[#94A3B8]">Source study section / call code: {p.sourceCategory} (not a discipline)</div>}
-              {renderDisciplineMix(classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id))}
+              {p.phase2b && (
+                <div className="rounded-md border border-[#33465E] px-3 py-2 space-y-1 text-xs">
+                  <div className="font-medium">ASEH Phase 2B: {p.phase2b.domain}</div>
+                  {p.phase2b.subdiscipline && <div>{p.phase2b.subdiscipline}{p.phase2b.subdisciplineTentative ? ' (candidate)' : ''}</div>}
+                  <div className="text-[#A9B9CD]">{projectDisciplineBasis(p)}{p.phase2b.confidence !== null ? ` · ${(p.phase2b.confidence * 100).toFixed(1)}% mapped-label score` : ''}</div>
+                  {p.phase2b.basis === 'transfer' && <div className="text-[#FCD34D]">Provider-specific validation unavailable; provisional.</div>}
+                  {p.phase2b.basis === 'tentative' && <div className="text-[#FCD34D]">Below conservative acceptance; tentative.</div>}
+                  {p.phase2b.subdisciplineConfidence !== null && <div className="text-[#A9B9CD]">Subdiscipline score: {(p.phase2b.subdisciplineConfidence * 100).toFixed(1)}%</div>}
+                  <div className="text-[#94A3B8]">Original provider label: {p.sourceCategory || p.discipline || 'Not reported'}</div>
+                </div>
+              )}
+              {renderDisciplineMix(classifyProjectDiscipline(p), projectDisciplineBasis(p))}
 
               {entity.match && renderMatchPanel(entity.match)}
 
@@ -808,3 +819,4 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     </aside>
   );
 };
+

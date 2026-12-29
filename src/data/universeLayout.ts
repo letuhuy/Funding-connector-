@@ -12,6 +12,9 @@ import {
   DISCIPLINES,
   DISCIPLINE_BY_ID,
   classifyDisciplines,
+  classifyProjectDiscipline,
+  projectDisciplineLabel,
+  projectDisciplineBasis,
   type DisciplineClassification,
   type DisciplineId,
 } from './disciplines';
@@ -160,18 +163,17 @@ const DEFAULT_MAX_ORGS = 3500;
 const DEFAULT_MAX_FUNDING_EDGES = 4500;
 const CLUSTERED_MODE_THRESHOLD = 4500;
 
-const classificationCache = new Map<string, DisciplineClassification>();
+const classificationCache = new WeakMap<AsehProject, DisciplineClassification>();
 function getCachedProjectClassification(p: AsehProject): DisciplineClassification {
-  const cached = classificationCache.get(p.id);
+  const cached = classificationCache.get(p);
   if (cached) return cached;
-  const observedLabels = [p.discipline || '', ...(p.topics || [])];
-  const result = classifyDisciplines(observedLabels, p.title, p.id);
-  if (classificationCache.size > 360_000) classificationCache.clear();
-  classificationCache.set(p.id, result);
+  const result = classifyProjectDiscipline(p);
+  classificationCache.set(p, result);
   return result;
 }
 
 function deriveSubclusterBucket(p: AsehProject): string {
+  if (p.phase2b?.subdiscipline) return p.phase2b.subdiscipline;
   const rawCat = (p.sourceCategory || '').trim();
   if (rawCat) {
     // Keep real short prefix/family from sourceCategory (e.g., ERC-2021-STG -> ERC, HSR-2 -> HSR)
@@ -508,11 +510,11 @@ export function buildUniverseLayout(dataset: AsehDataset, options?: UniverseLayo
       id: p.id,
       kind: 'project',
       label: p.title,
-      subtitle: `${DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel} (${classification.basis}) · ${p.status || 'unknown'}`,
+      subtitle: `${projectDisciplineLabel(p, classification)} · ${projectDisciplineBasis(p, classification)} · ${p.status || 'unknown'}`,
       pos,
       size,
       clusterId: classification.primaryId,
-      discipline: p.discipline || DISCIPLINE_BY_ID.get(classification.primaryId)!.shortLabel,
+      discipline: projectDisciplineLabel(p, classification),
       classification,
       amount: validAmt,
       currency: p.currency || null,
@@ -805,3 +807,4 @@ export function buildQuestionPositions(
     };
   });
 }
+

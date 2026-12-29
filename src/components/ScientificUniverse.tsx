@@ -16,7 +16,7 @@ import {
   type UniverseNodeRecord,
   type Vec3,
 } from '../data/universeLayout';
-import type { DisciplineId } from '../data/disciplines';
+import { projectDisciplineBasis, type DisciplineId } from '../data/disciplines';
 import {
   createFunderStarburstGeometry,
   createInstitutionCubeGeometry,
@@ -1407,7 +1407,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
             ))}
           </div>
           <div className="text-[10px] text-[#6E84A3] mt-1">
-            {hoveredNode.record.classification.basis === 'observed'
+            {hoveredNode.record.entity.kind === 'project' ? projectDisciplineBasis(hoveredNode.record.entity.item, hoveredNode.record.classification) : hoveredNode.record.classification.basis === 'observed'
               ? 'Observed discipline labels'
               : hoveredNode.record.classification.basis === 'inferred'
                 ? 'Inferred from title/text'
@@ -1419,3 +1419,4 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     </div>
   );
 };
+

@@ -1,3 +1,5 @@
+import type { Phase2bDecision } from '../data/phase2b';
+
 export interface EntityRef {
   id?: string;
   name: string;
@@ -10,6 +12,8 @@ export interface AsehProject {
   title: string;
   summary?: string;
   discipline?: string;
+  /** Derived display-only classification; null = no Phase 2B assignment. */
+  phase2b?: Phase2bDecision | null;
   sourceCategory?: string | null;
   sourceId?: string;
   reference?: string;
@@ -312,3 +316,4 @@ export type SelectedEntity =
   | { kind: 'question'; item: ScientificQuestion; match?: MatchBreakdown }
   | { kind: 'publication'; item: PublicationEntity }
   | { kind: 'edge'; label: string; relationType: 'funding' | 'historical' | 'collaboration' | 'affiliation' | 'topic' | 'cofunding'; match?: MatchBreakdown; deadline?: DeadlineInfo; amountLabel?: string; notes: string[]; sourceEntity?: SelectedEntity };
+

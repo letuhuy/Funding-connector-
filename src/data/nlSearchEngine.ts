@@ -1,6 +1,6 @@
 import type { AsehDataset } from '../types/commons';
 import type { UniverseLayout, UniverseNodeKind, UniverseNodeRecord } from './universeLayout';
-import { DISCIPLINES, type DisciplineId } from './disciplines';
+import { DISCIPLINES, classifyProjectDiscipline, projectDisciplineBasis, type DisciplineId } from './disciplines';
 import { computeDeadlineInfo } from './matchingEngine';
 
 export interface ParsedNlConstraints {
@@ -434,7 +434,7 @@ export function runUniverseNlSearch(
   if (parsed.themeTerms.length && (!parsed.entityKinds.length || parsed.entityKinds.includes('scientist'))) {
     const relatedTerms = parsed.expandedTerms.filter(t => !parsed.themeTerms.includes(t));
     for (const p of dataset.projects) {
-      const text = normalizeTopicText([p.title, p.summary, p.discipline, ...(p.topics || [])].filter(Boolean).join(' '));
+      const text = normalizeTopicText([p.title, p.summary, p.discipline, p.phase2b?.domain, p.phase2b?.subdiscipline, ...(p.topics || [])].filter(Boolean).join(' '));
       const exact = parsed.themeTerms.filter(t => containsTopic(text, t));
       const related = relatedTerms.filter(t => containsTopic(text, t));
       const semantic = semanticScores?.get(p.id);
@@ -569,6 +569,7 @@ export function runUniverseNlSearch(
       );
       if (discHit.length > 0) {
         score += 18 * discHit.length;
+        if (rec.entity.kind === 'project' && rec.entity.item.phase2b) matchedReasons.push(projectDisciplineBasis(rec.entity.item, rec.classification));
       } // Discipline classification is a ranking signal, not an exclusion for relevant text.
     }
 
@@ -638,10 +639,12 @@ export function runUniverseNlSearch(
         if (!parsed.geoTerms.some((gt) => geoTxt.includes(gt))) continue;
       }
 
+      const cls = parsed.disciplines.length ? classifyProjectDiscipline(p) : null;
+      const discHit = cls ? parsed.disciplines.some(d => cls.primaryId === d || cls.mix.some(m => m.id === d && m.weight >= 0.16)) : false;
       const semSim = semanticScores?.get(p.id);
       const rawLower = (p._search || p.title || '').toLowerCase();
       // Fast bailout before full normalization when neither semantic hit nor any expanded term could match
-      let maybeHit = semSim !== undefined || hasHardOnly;
+      let maybeHit = semSim !== undefined || hasHardOnly || discHit;
       if (!maybeHit && hasTheme) {
         for (let t = 0; t < parsed.themeTerms.length; t++) {
           const tok = parsed.themeTerms[t];
@@ -684,7 +687,11 @@ export function runUniverseNlSearch(
         score += 32 * semSim;
         matchedReasons.push(`AI semantic similarity: ${semSim.toFixed(2)}`);
       }
-      if (!hasHardOnly && hasTheme && exactTermHits === 0 && conceptHits === 0 && semSim === undefined) continue;
+      if (discHit) {
+        score += 18;
+        if (p.phase2b) matchedReasons.push(projectDisciplineBasis(p, cls!));
+      }
+      if (!hasHardOnly && hasTheme && exactTermHits === 0 && conceptHits === 0 && semSim === undefined && !discHit) continue;
 
       const finalScore = Math.min(100, Math.round(score > 0 ? Math.min(99, 24 + score) : 65));
       directMatchIds.add(p.id);
@@ -757,3 +764,4 @@ export function runUniverseNlSearch(
     engineLabel: semanticScores ? 'Hybrid keyword + Potion 8M semantic search (on device)' : 'On-device keyword and related-concept search ($0 / private)',
   };
 }
+

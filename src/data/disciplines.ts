@@ -1,3 +1,6 @@
+import type { AsehProject } from '../types/commons';
+import { phase2bBasisLabel } from './phase2b.ts';
+
 export type DisciplineId =
   | 'life_sciences'
   | 'medicine_health'
@@ -8,6 +11,7 @@ export type DisciplineId =
   | 'agriculture_ecology'
   | 'social_policy'
   | 'arts_humanities'
+  | 'chemistry_materials'
   | 'unclassified';
 
 export interface DisciplineDef {
@@ -25,8 +29,8 @@ export interface DisciplineDef {
 export const DISCIPLINES: DisciplineDef[] = [
   {
     id: 'life_sciences',
-    label: 'Life sciences and biology',
-    shortLabel: 'Life Sciences',
+    label: 'Life sciences and broad life & health',
+    shortLabel: 'Life & Health',
     color: '#10B981',
     shades: ['#34D399', '#10B981', '#059669'],
     match: /biolog|biomolecul|biochem|genom|gene|molecular|microb|cell\b|evolution|zoolog|botan|bioeng|biotech|protein|rna|dna|life science|neurosc/i,
@@ -121,6 +125,17 @@ export const DISCIPLINES: DisciplineDef[] = [
     angle: 5.5,
     elev: 0.24,
     radius: 54,
+  },
+  {
+    id: 'chemistry_materials',
+    label: 'Chemistry and materials science',
+    shortLabel: 'Chemistry & Materials',
+    color: '#C4A0F1',
+    shades: ['#DFC5FF', '#C4A0F1', '#A17DD2'],
+    match: /chemistr|catalysis|chemical synthesis|materials science/i,
+    angle: 5.82,
+    elev: 0.40,
+    radius: 65,
   },
   {
     id: 'unclassified',
@@ -248,4 +263,32 @@ export function classifyDisciplines(
     mix,
     isMultidisciplinary: mix.length >= 2 && mix[1].weight >= 0.18,
   };
+}
+
+
+/** Exact Phase 2B domain-to-graph crosswalk; do not re-run title keyword inference on model output. */
+export function classifyProjectDiscipline(p: AsehProject): DisciplineClassification {
+  if (p.phase2b === undefined) return classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id);
+  if (!p.phase2b) return classifyDisciplines([p.discipline || '', ...(p.topics || [])], '', p.id);
+  const d = p.phase2b;
+  const mapping: Record<string, DisciplineId> = {
+    'Arts & Humanities': 'arts_humanities', 'Social & Policy': 'social_policy',
+    'Life & Health': d.subdiscipline === 'Medicine & Health' ? 'medicine_health' : 'life_sciences',
+    'Agri & Ecology': 'agriculture_ecology', 'Climate & Earth': 'climate_earth',
+    'Computing & Math': 'computing_math', 'Engineering & Energy': 'engineering_tech',
+    'Physics & Space': 'physics_astronomy', 'Chemistry & Materials': 'chemistry_materials',
+  };
+  const id = mapping[d.domain] || 'unclassified';
+  const def = DISCIPLINE_BY_ID.get(id)!;
+  const basis = d.basis === 'provider_crosswalk' || d.basis === 'source_relationship_crosswalk' ? 'observed' : 'inferred';
+  return { primaryId: id, primaryColor: def.color, subShade: def.shades[hashStr(d.subdiscipline || p.id) % 3], basis,
+    mix: [{ id, label: d.domain, color: def.color, weight: 1, basis }], isMultidisciplinary: false };
+}
+export function projectDisciplineLabel(p: AsehProject, cls = classifyProjectDiscipline(p)): string {
+  return p.phase2b ? [p.phase2b.domain, p.phase2b.subdiscipline && p.phase2b.subdiscipline + (p.phase2b.subdisciplineTentative ? ' (candidate)' : '')].filter(Boolean).join(' · ')
+    : p.phase2b === undefined ? (p.discipline || DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel)
+    : DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel;
+}
+export function projectDisciplineBasis(p: AsehProject, cls = classifyProjectDiscipline(p)): string {
+  return p.phase2b ? phase2bBasisLabel(p.phase2b) : cls.basis === 'observed' ? 'Observed source labels' : cls.basis === 'inferred' ? 'Inferred from title/text' : 'Unclassified';
 }
