@@ -1,0 +1,909 @@
+{
+  "version": "0.3.0-expansion-partial",
+  "retrievedAt": "2026-12-28T23:49:58.701715+00:00",
+  "complete": false,
+  "counts": {
+    "funder": 41,
+    "organization": 77244,
+    "project": 304578
+  },
+  "projectsByProvider": {
+    "CORDIS": 60017,
+    "NIH": 244561
+  },
+  "linksByType": {
+    "administered_by": 244561,
+    "coordinator": 60017,
+    "funded_by": 60017,
+    "participant_organization": 271076,
+    "recipient": 244207
+  },
+  "failures": {
+    "nsf-2023": "ValueError: Expected ZIP archive, not HTML",
+    "nsf-2024": "ValueError: Expected ZIP archive, not HTML",
+    "nsf-2025": "ValueError: Expected ZIP archive, not HTML"
+  },
+  "sourceSha256": "f4760afdcbb1ecc07ff09dafd54b066df45a34b9292a9d3e14c4a3a649ecaaeb",
+  "sources": [
+    {
+      "id": "cordis:bulk:1c9938b6d2033e0ba0f2d9d9",
+      "provider": "CORDIS",
+      "url": "https://cordis.europa.eu/data/cordis-h2020projects-csv.zip",
+      "retrieved": "2026-12-28T23:49:12.005108+00:00",
+      "sha256": "1c9938b6d2033e0ba0f2d9d9792950fad1754e3a3c7015abbe650edaebc5ea1b",
+      "license": "EU-owned metadata CC BY 4.0 where applicable; see terms",
+      "terms": "https://cordis.europa.eu/about/legal",
+      "request": "GET"
+    },
+    {
+      "id": "cordis:bulk:8dce863d6c3f6b1152d7f72b",
+      "provider": "CORDIS",
+      "url": "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip",
+      "retrieved": "2026-12-28T23:49:41.168103+00:00",
+      "sha256": "8dce863d6c3f6b1152d7f72be85eb7161ce9c6e7a3502f8912c99b1a87863f6a",
+      "license": "EU-owned metadata CC BY 4.0 where applicable; see terms",
+      "terms": "https://cordis.europa.eu/about/legal",
+      "request": "GET"
+    },
+    {
+      "id": "nih:bulk:4a7b69091dae4ca75ad7447e",
+      "provider": "NIH",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2024",
+      "retrieved": "2026-12-28T23:47:12.970013+00:00",
+      "sha256": "4a7b69091dae4ca75ad7447ed3a75f7344911d6dffd719d066102ef818547bab",
+      "license": null,
+      "terms": "https://report.nih.gov/sites/report/files/2020-07/DataAccessPolicy.pdf",
+      "request": "GET"
+    },
+    {
+      "id": "nih:bulk:dac83610346e0f1d08c5ff76",
+      "provider": "NIH",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2023",
+      "retrieved": "2026-12-28T23:46:04.720771+00:00",
+      "sha256": "dac83610346e0f1d08c5ff763ae813179961faaf4f42c6908ceec407cc04629d",
+      "license": null,
+      "terms": "https://report.nih.gov/sites/report/files/2020-07/DataAccessPolicy.pdf",
+      "request": "GET"
+    },
+    {
+      "id": "nih:bulk:feab4e89ef7e04d3a76c62a9",
+      "provider": "NIH",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2025",
+      "retrieved": "2026-12-28T23:48:13.179246+00:00",
+      "sha256": "feab4e89ef7e04d3a76c62a95964730a52eb77f8c8914b9dede2be72f92313d7",
+      "license": null,
+      "terms": "https://report.nih.gov/sites/report/files/2020-07/DataAccessPolicy.pdf",
+      "request": "GET"
+    }
+  ],
+  "batches": [
+    {
+      "id": "cordis-unknown-01",
+      "label": "CORDIS \u00b7 year unknown \u00b7 part 1",
+      "path": "cordis-unknown-01.json.gz",
+      "count": 12,
+      "bytes": 2013,
+      "sha256": "b0f76be9d2bcdc4178a7deb0868a298b1591c100a71312dc73470b510213b1b9",
+      "overview": false
+    },
+    {
+      "id": "cordis-2014-01",
+      "label": "CORDIS \u00b7 2014 \u00b7 part 1",
+      "path": "cordis-2014-01.json.gz",
+      "count": 374,
+      "bytes": 60162,
+      "sha256": "978d3641882f008c19762595b78ac3c6e4f370baf98766517a0e20450950e313",
+      "overview": false
+    },
+    {
+      "id": "cordis-2015-01",
+      "label": "CORDIS \u00b7 2015 \u00b7 part 1",
+      "path": "cordis-2015-01.json.gz",
+      "count": 4000,
+      "bytes": 730382,
+      "sha256": "e377776f016550bd7957c027ceb5601223f0799a465658cb6210fd4f8a39b6a6",
+      "overview": false
+    },
+    {
+      "id": "cordis-2015-02",
+      "label": "CORDIS \u00b7 2015 \u00b7 part 2",
+      "path": "cordis-2015-02.json.gz",
+      "count": 706,
+      "bytes": 116031,
+      "sha256": "a1b747ed49b82c7828810b238f9f78820f7b3d5ae720793c42923ee33a375ede",
+      "overview": false
+    },
+    {
+      "id": "cordis-2016-01",
+      "label": "CORDIS \u00b7 2016 \u00b7 part 1",
+      "path": "cordis-2016-01.json.gz",
+      "count": 4000,
+      "bytes": 681865,
+      "sha256": "3078be618fa3db9d33c2070b2ff84332a191ec5a16487d585b0ece63183ea22c",
+      "overview": false
+    },
+    {
+      "id": "cordis-2016-02",
+      "label": "CORDIS \u00b7 2016 \u00b7 part 2",
+      "path": "cordis-2016-02.json.gz",
+      "count": 945,
+      "bytes": 170378,
+      "sha256": "733d4892b5aa655a4e0d834cb63096ea324f4e56727142701ead0a0389022184",
+      "overview": false
+    },
+    {
+      "id": "cordis-2017-01",
+      "label": "CORDIS \u00b7 2017 \u00b7 part 1",
+      "path": "cordis-2017-01.json.gz",
+      "count": 4000,
+      "bytes": 681842,
+      "sha256": "f844f596b3ea55b502649f59eb82604621bbad5533e60c0f991560b1fd304169",
+      "overview": false
+    },
+    {
+      "id": "cordis-2017-02",
+      "label": "CORDIS \u00b7 2017 \u00b7 part 2",
+      "path": "cordis-2017-02.json.gz",
+      "count": 970,
+      "bytes": 180763,
+      "sha256": "452ba746387a30ce4d82b60f0e6b3c3517b76b6759b7add92d910e8f3c8aef6f",
+      "overview": false
+    },
+    {
+      "id": "cordis-2018-01",
+      "label": "CORDIS \u00b7 2018 \u00b7 part 1",
+      "path": "cordis-2018-01.json.gz",
+      "count": 4000,
+      "bytes": 654364,
+      "sha256": "395828c34d6901ca2448ce3e6009d3c53bb12d03b7bbf82872566fe2e3d4f085",
+      "overview": false
+    },
+    {
+      "id": "cordis-2018-02",
+      "label": "CORDIS \u00b7 2018 \u00b7 part 2",
+      "path": "cordis-2018-02.json.gz",
+      "count": 1071,
+      "bytes": 177052,
+      "sha256": "3ed5d6087915f7580511726055661c04865c220bb84b5356f0f9930fd1aef8e8",
+      "overview": false
+    },
+    {
+      "id": "cordis-2019-01",
+      "label": "CORDIS \u00b7 2019 \u00b7 part 1",
+      "path": "cordis-2019-01.json.gz",
+      "count": 4000,
+      "bytes": 731520,
+      "sha256": "9bc9ee4f948fcfbba049d649f39fd6a4933ab983b8075e8855e627c69335b202",
+      "overview": false
+    },
+    {
+      "id": "cordis-2019-02",
+      "label": "CORDIS \u00b7 2019 \u00b7 part 2",
+      "path": "cordis-2019-02.json.gz",
+      "count": 1561,
+      "bytes": 243442,
+      "sha256": "c583ac83fb941f7c9099c068895dcfcf0b91a3fb9deb9a1e8343e4d771f1e053",
+      "overview": false
+    },
+    {
+      "id": "cordis-2020-01",
+      "label": "CORDIS \u00b7 2020 \u00b7 part 1",
+      "path": "cordis-2020-01.json.gz",
+      "count": 4000,
+      "bytes": 776437,
+      "sha256": "075ad40687bf24f421cfb9de7ea9f6932b815804c78d213a5db2a0fe03c1f387",
+      "overview": false
+    },
+    {
+      "id": "cordis-2020-02",
+      "label": "CORDIS \u00b7 2020 \u00b7 part 2",
+      "path": "cordis-2020-02.json.gz",
+      "count": 506,
+      "bytes": 123911,
+      "sha256": "0268489aa98729a3a88c829fb838d4c33ae90a47aee36515ed8758c677d3abe5",
+      "overview": false
+    },
+    {
+      "id": "cordis-2021-01",
+      "label": "CORDIS \u00b7 2021 \u00b7 part 1",
+      "path": "cordis-2021-01.json.gz",
+      "count": 4000,
+      "bytes": 727213,
+      "sha256": "81eded6d19c05ffc65441631a929fb54ca603ad550f47f089e2fc2fb608cb332",
+      "overview": false
+    },
+    {
+      "id": "cordis-2021-02",
+      "label": "CORDIS \u00b7 2021 \u00b7 part 2",
+      "path": "cordis-2021-02.json.gz",
+      "count": 326,
+      "bytes": 74127,
+      "sha256": "4bd469e5587944ccbe06da70ad62386132d5be412a875b7d48fd4b3e24638374",
+      "overview": false
+    },
+    {
+      "id": "cordis-2022-01",
+      "label": "CORDIS \u00b7 2022 \u00b7 part 1",
+      "path": "cordis-2022-01.json.gz",
+      "count": 4000,
+      "bytes": 870589,
+      "sha256": "64570e7b7cf258646fd95bf1639b1963cd9640c8fb93d4563cfb1639681a92fc",
+      "overview": false
+    },
+    {
+      "id": "cordis-2022-02",
+      "label": "CORDIS \u00b7 2022 \u00b7 part 2",
+      "path": "cordis-2022-02.json.gz",
+      "count": 278,
+      "bytes": 28546,
+      "sha256": "c94b989ed48c85bacd5d638ae237a3d740a1a28e1b12aaf6da51a72b6e07602f",
+      "overview": false
+    },
+    {
+      "id": "cordis-2023-01",
+      "label": "CORDIS \u00b7 2023 \u00b7 part 1",
+      "path": "cordis-2023-01.json.gz",
+      "count": 4000,
+      "bytes": 844539,
+      "sha256": "5e62cf0afc1e8c9281c268d1e7bd7045377a0122a7f83a28528994513251f66a",
+      "overview": false
+    },
+    {
+      "id": "cordis-2023-02",
+      "label": "CORDIS \u00b7 2023 \u00b7 part 2",
+      "path": "cordis-2023-02.json.gz",
+      "count": 1144,
+      "bytes": 251944,
+      "sha256": "ce035003c3b7896a3b07d19c1030be3fdd51b16fd0f30ff14550a9fbee237446",
+      "overview": false
+    },
+    {
+      "id": "cordis-2024-01",
+      "label": "CORDIS \u00b7 2024 \u00b7 part 1",
+      "path": "cordis-2024-01.json.gz",
+      "count": 4000,
+      "bytes": 836754,
+      "sha256": "98853a765ca3e7dfe4ed8f919aa6e5d972eacb125fb343c2cc757f59e9d21c50",
+      "overview": false
+    },
+    {
+      "id": "cordis-2024-02",
+      "label": "CORDIS \u00b7 2024 \u00b7 part 2",
+      "path": "cordis-2024-02.json.gz",
+      "count": 959,
+      "bytes": 251708,
+      "sha256": "09364dbd0a00beb06b47a3c6fab6790afd63f0f568afc749576a2db6039b336e",
+      "overview": false
+    },
+    {
+      "id": "cordis-2025-01",
+      "label": "CORDIS \u00b7 2025 \u00b7 part 1",
+      "path": "cordis-2025-01.json.gz",
+      "count": 4000,
+      "bytes": 730092,
+      "sha256": "b51c726c989e1eb0a4b3a64c0506648848fdf14edadeca961a234849983f0199",
+      "overview": false
+    },
+    {
+      "id": "cordis-2025-02",
+      "label": "CORDIS \u00b7 2025 \u00b7 part 2",
+      "path": "cordis-2025-02.json.gz",
+      "count": 468,
+      "bytes": 116522,
+      "sha256": "c5cac441afa04fdb842393b22611b3010d72f25f7b4bf2ec483402b0676a7f64",
+      "overview": false
+    },
+    {
+      "id": "cordis-2026-01",
+      "label": "CORDIS \u00b7 2026 \u00b7 part 1",
+      "path": "cordis-2026-01.json.gz",
+      "count": 4000,
+      "bytes": 708049,
+      "sha256": "887fe733ff66ad734d53a25b558983db74d7b5954892844498b505d077aa01ad",
+      "overview": false
+    },
+    {
+      "id": "cordis-2026-02",
+      "label": "CORDIS \u00b7 2026 \u00b7 part 2",
+      "path": "cordis-2026-02.json.gz",
+      "count": 1057,
+      "bytes": 281396,
+      "sha256": "a4e45ca2699869d55699ad78d9c61f46b827fd9e77e05f9dd2a999ad3bd377fe",
+      "overview": false
+    },
+    {
+      "id": "cordis-2027-01",
+      "label": "CORDIS \u00b7 2027 \u00b7 part 1",
+      "path": "cordis-2027-01.json.gz",
+      "count": 1637,
+      "bytes": 278082,
+      "sha256": "d03fa2c95d61ad94cf770511f3cc48963f5cf02ab315bdebaa6405a1215abd38",
+      "overview": false
+    },
+    {
+      "id": "cordis-2028-01",
+      "label": "CORDIS \u00b7 2028 \u00b7 part 1",
+      "path": "cordis-2028-01.json.gz",
+      "count": 3,
+      "bytes": 888,
+      "sha256": "f0312158a87e4d55cd2d055df1efa43bf16f6f77ec3528ff72351cb4750ad7c0",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-01",
+      "label": "NIH \u00b7 2023 \u00b7 part 1",
+      "path": "nih-2023-01.json.gz",
+      "count": 4000,
+      "bytes": 388181,
+      "sha256": "de4e1d6edec1c03a4e1847d3a79fd98f103c7cfdf42c86f8534da77246351299",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-02",
+      "label": "NIH \u00b7 2023 \u00b7 part 2",
+      "path": "nih-2023-02.json.gz",
+      "count": 4000,
+      "bytes": 377238,
+      "sha256": "2073ee787281c739506a8bde087b309dd198142da0e5530d3ce1a06adeed2cd2",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-03",
+      "label": "NIH \u00b7 2023 \u00b7 part 3",
+      "path": "nih-2023-03.json.gz",
+      "count": 4000,
+      "bytes": 393993,
+      "sha256": "7229cbf80a40f0b1201ccff0bca889a02d1b518e148cc006126536c1ff98876e",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-04",
+      "label": "NIH \u00b7 2023 \u00b7 part 4",
+      "path": "nih-2023-04.json.gz",
+      "count": 4000,
+      "bytes": 389112,
+      "sha256": "c0ef7bbdd212e02186f120c9bb15435096035856f9b32ce327d981728339c913",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-05",
+      "label": "NIH \u00b7 2023 \u00b7 part 5",
+      "path": "nih-2023-05.json.gz",
+      "count": 4000,
+      "bytes": 389643,
+      "sha256": "ee772806254b4fe2f089c26412b29b8e73f16b3aa5ade78725d8d1d1d886c0c2",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-06",
+      "label": "NIH \u00b7 2023 \u00b7 part 6",
+      "path": "nih-2023-06.json.gz",
+      "count": 4000,
+      "bytes": 381908,
+      "sha256": "68cc307a715d578a174b0b78c42b3958e29457108ef05be93fbd26d10f260bee",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-07",
+      "label": "NIH \u00b7 2023 \u00b7 part 7",
+      "path": "nih-2023-07.json.gz",
+      "count": 4000,
+      "bytes": 370692,
+      "sha256": "1d7ab87c79e6361c0982c832e731aaee285d15a4302852eae8526d82d31e35ae",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-08",
+      "label": "NIH \u00b7 2023 \u00b7 part 8",
+      "path": "nih-2023-08.json.gz",
+      "count": 4000,
+      "bytes": 364307,
+      "sha256": "f57e32495cb578f859642246dafb72ab71b7252b7345cbd54d9e42563f22e133",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-09",
+      "label": "NIH \u00b7 2023 \u00b7 part 9",
+      "path": "nih-2023-09.json.gz",
+      "count": 4000,
+      "bytes": 390009,
+      "sha256": "529b257a2212d7a93cf7785936040f735dbfcc078086145634f40f129184d757",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-10",
+      "label": "NIH \u00b7 2023 \u00b7 part 10",
+      "path": "nih-2023-10.json.gz",
+      "count": 4000,
+      "bytes": 381213,
+      "sha256": "0e0e0e9d12ffb93514e712fcad3b2cdee8435a2c2c215e8bce2a6b26965f051a",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-11",
+      "label": "NIH \u00b7 2023 \u00b7 part 11",
+      "path": "nih-2023-11.json.gz",
+      "count": 4000,
+      "bytes": 380549,
+      "sha256": "3de66c8c30789891195612f7aeb2cbb0b89722083ae7ce6713eb1657564c5b9c",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-12",
+      "label": "NIH \u00b7 2023 \u00b7 part 12",
+      "path": "nih-2023-12.json.gz",
+      "count": 4000,
+      "bytes": 372050,
+      "sha256": "06408afbb34ecaf336ff3ae8fbf3ce4ff38161d1d7a7009cd8275629aafa0694",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-13",
+      "label": "NIH \u00b7 2023 \u00b7 part 13",
+      "path": "nih-2023-13.json.gz",
+      "count": 4000,
+      "bytes": 384583,
+      "sha256": "ebb2aeb9cc8cc66655edfbbf7d599cc273e2044679f85f2a0ebcd8da9c14ebc7",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-14",
+      "label": "NIH \u00b7 2023 \u00b7 part 14",
+      "path": "nih-2023-14.json.gz",
+      "count": 4000,
+      "bytes": 372928,
+      "sha256": "e63a1f9ff54233b1201a6f85a32eba677c50872c970149e5cbf7a77d7a8371f6",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-15",
+      "label": "NIH \u00b7 2023 \u00b7 part 15",
+      "path": "nih-2023-15.json.gz",
+      "count": 4000,
+      "bytes": 364224,
+      "sha256": "6ac76b95129036d2d44214603b40342ec459e45108987b777324f28321eba040",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-16",
+      "label": "NIH \u00b7 2023 \u00b7 part 16",
+      "path": "nih-2023-16.json.gz",
+      "count": 4000,
+      "bytes": 356040,
+      "sha256": "a8ef720792ce1a27a5d701e4cd635a17694fa3d22fe36e4c03116b6c0ed681fe",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-17",
+      "label": "NIH \u00b7 2023 \u00b7 part 17",
+      "path": "nih-2023-17.json.gz",
+      "count": 4000,
+      "bytes": 393812,
+      "sha256": "912e37bd6c5f4a1e5089707e0d9c2e6e810cf341ad8dc1cf9d0a79938c76e706",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-18",
+      "label": "NIH \u00b7 2023 \u00b7 part 18",
+      "path": "nih-2023-18.json.gz",
+      "count": 4000,
+      "bytes": 400925,
+      "sha256": "c33c642de8334c322302c224d8681b6df860d4d8b24c762d951a20e247157718",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-19",
+      "label": "NIH \u00b7 2023 \u00b7 part 19",
+      "path": "nih-2023-19.json.gz",
+      "count": 4000,
+      "bytes": 386860,
+      "sha256": "837a6372479f474a7d848badcff920eee980d5e0eed01cdcbfd2f4f0dbad3cce",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-20",
+      "label": "NIH \u00b7 2023 \u00b7 part 20",
+      "path": "nih-2023-20.json.gz",
+      "count": 4000,
+      "bytes": 392050,
+      "sha256": "dd05636bb8d119db9ea62c0db29070b1f0fd17327afade89920a722c14db2a77",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-21",
+      "label": "NIH \u00b7 2023 \u00b7 part 21",
+      "path": "nih-2023-21.json.gz",
+      "count": 4000,
+      "bytes": 262177,
+      "sha256": "34fd02d3110631c88ecb19c049a9ee5a34711b0b8063677c7c00a81749cf52e5",
+      "overview": false
+    },
+    {
+      "id": "nih-2023-22",
+      "label": "NIH \u00b7 2023 \u00b7 part 22",
+      "path": "nih-2023-22.json.gz",
+      "count": 1024,
+      "bytes": 101855,
+      "sha256": "b9464905c01b4fc14e5496ae0bf491e419c99fb8da023fceb59a8836af6bab9f",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-01",
+      "label": "NIH \u00b7 2024 \u00b7 part 1",
+      "path": "nih-2024-01.json.gz",
+      "count": 4000,
+      "bytes": 388574,
+      "sha256": "1ecc213c2592b94ec1a8f94a689f7c7fe1b6bdd07753334cbffcbd0063f96b60",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-02",
+      "label": "NIH \u00b7 2024 \u00b7 part 2",
+      "path": "nih-2024-02.json.gz",
+      "count": 4000,
+      "bytes": 375523,
+      "sha256": "097cf675e06e2ead40e79fe2072517f61e41bb4a7698200302aa8d559a7a2311",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-03",
+      "label": "NIH \u00b7 2024 \u00b7 part 3",
+      "path": "nih-2024-03.json.gz",
+      "count": 4000,
+      "bytes": 397943,
+      "sha256": "6d36d3420ece0bd3c8526730b48f0147a9d746120583c5484e4052772ca26723",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-04",
+      "label": "NIH \u00b7 2024 \u00b7 part 4",
+      "path": "nih-2024-04.json.gz",
+      "count": 4000,
+      "bytes": 408401,
+      "sha256": "eb092a273fe7a220739e78e225ceb06387b9f256a670148684dfadd33ddb7514",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-05",
+      "label": "NIH \u00b7 2024 \u00b7 part 5",
+      "path": "nih-2024-05.json.gz",
+      "count": 4000,
+      "bytes": 389657,
+      "sha256": "7fdfc7bf13b8ad6de521b8c85ba4d0d3540621cf3701cb0be83d73f61442424e",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-06",
+      "label": "NIH \u00b7 2024 \u00b7 part 6",
+      "path": "nih-2024-06.json.gz",
+      "count": 4000,
+      "bytes": 389328,
+      "sha256": "e03a9fc1739e1a91b36722f03c7938b14ef3c6e20a7377cadcf40b933ce5a65d",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-07",
+      "label": "NIH \u00b7 2024 \u00b7 part 7",
+      "path": "nih-2024-07.json.gz",
+      "count": 4000,
+      "bytes": 382059,
+      "sha256": "4043cf15ca83d424b313650ce24255b2a9a0538823a70b5dbcd81107180857f7",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-08",
+      "label": "NIH \u00b7 2024 \u00b7 part 8",
+      "path": "nih-2024-08.json.gz",
+      "count": 4000,
+      "bytes": 359580,
+      "sha256": "9f979598f937b1ed83c68c6642db5d25b75a61842d3713c93372eaf3b725a3df",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-09",
+      "label": "NIH \u00b7 2024 \u00b7 part 9",
+      "path": "nih-2024-09.json.gz",
+      "count": 4000,
+      "bytes": 382143,
+      "sha256": "3116d8097e241390d411d5e244e151405aaa89b4403af773524f5d26ecfa7b68",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-10",
+      "label": "NIH \u00b7 2024 \u00b7 part 10",
+      "path": "nih-2024-10.json.gz",
+      "count": 4000,
+      "bytes": 380245,
+      "sha256": "34c5a7a47d4d4e814cfda793fc84a55f3192aa468f22de6b39addd3729ef6981",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-11",
+      "label": "NIH \u00b7 2024 \u00b7 part 11",
+      "path": "nih-2024-11.json.gz",
+      "count": 4000,
+      "bytes": 382004,
+      "sha256": "161ccf6a16bbd4c66b72abd85eaebb43f07946f253f46166c2377e13f8d75d5e",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-12",
+      "label": "NIH \u00b7 2024 \u00b7 part 12",
+      "path": "nih-2024-12.json.gz",
+      "count": 4000,
+      "bytes": 385312,
+      "sha256": "7e938c931369ea83a1d5d665d0f83b86f0400c43599805e3730552fd066ee25f",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-13",
+      "label": "NIH \u00b7 2024 \u00b7 part 13",
+      "path": "nih-2024-13.json.gz",
+      "count": 4000,
+      "bytes": 375760,
+      "sha256": "0af0939d3fdfad6a06353e1d9faa95daab9ec18f7b17fe26fe721b30930aa20f",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-14",
+      "label": "NIH \u00b7 2024 \u00b7 part 14",
+      "path": "nih-2024-14.json.gz",
+      "count": 4000,
+      "bytes": 372505,
+      "sha256": "3c6a6093b2fc484c6dfef3a47deb56184f6850241ad9641432b38ea4c92df00f",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-15",
+      "label": "NIH \u00b7 2024 \u00b7 part 15",
+      "path": "nih-2024-15.json.gz",
+      "count": 4000,
+      "bytes": 372171,
+      "sha256": "5c12a0335c8cb182c7a4e66ada0a941447c7f2f16174e151b1f4d4a6c2831173",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-16",
+      "label": "NIH \u00b7 2024 \u00b7 part 16",
+      "path": "nih-2024-16.json.gz",
+      "count": 4000,
+      "bytes": 345346,
+      "sha256": "fec1d96ab860e0b95bfe16885e23e997816f80fa9548d5e8aa45e04ba9252a2a",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-17",
+      "label": "NIH \u00b7 2024 \u00b7 part 17",
+      "path": "nih-2024-17.json.gz",
+      "count": 4000,
+      "bytes": 402147,
+      "sha256": "b74324bc117f66a91207465104293ad52a302f485423cc5634f5b1bcf9af7bf5",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-18",
+      "label": "NIH \u00b7 2024 \u00b7 part 18",
+      "path": "nih-2024-18.json.gz",
+      "count": 4000,
+      "bytes": 401990,
+      "sha256": "a39a5aff964ce3c94be5fae3d4c0c1a2f460ef21f0c99a6b2ddf5a4fff57bbe2",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-19",
+      "label": "NIH \u00b7 2024 \u00b7 part 19",
+      "path": "nih-2024-19.json.gz",
+      "count": 4000,
+      "bytes": 395768,
+      "sha256": "d49df069bc0e83d497602fcfc2493d0bacf22b38aa833711d722c784da80859f",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-20",
+      "label": "NIH \u00b7 2024 \u00b7 part 20",
+      "path": "nih-2024-20.json.gz",
+      "count": 4000,
+      "bytes": 353660,
+      "sha256": "d669c81931bf7769b468b83daed87b72db560289b1ffc4478501cc614576b9f3",
+      "overview": false
+    },
+    {
+      "id": "nih-2024-21",
+      "label": "NIH \u00b7 2024 \u00b7 part 21",
+      "path": "nih-2024-21.json.gz",
+      "count": 3314,
+      "bytes": 215732,
+      "sha256": "56fe04c7de5e5a4ec89b7bafe16c4d346a45b65d99c4eba381461ea03d43dca1",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-01",
+      "label": "NIH \u00b7 2025 \u00b7 part 1",
+      "path": "nih-2025-01.json.gz",
+      "count": 4000,
+      "bytes": 386458,
+      "sha256": "a3071d2963110c6fa2fe3eb085c9f6a5f44d1951226911223ced0a895c3c8b81",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-02",
+      "label": "NIH \u00b7 2025 \u00b7 part 2",
+      "path": "nih-2025-02.json.gz",
+      "count": 4000,
+      "bytes": 387628,
+      "sha256": "269e7765528c3a63e42b5dc83aa8561552bf06e8d14393517476de8fc5ff3e01",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-03",
+      "label": "NIH \u00b7 2025 \u00b7 part 3",
+      "path": "nih-2025-03.json.gz",
+      "count": 4000,
+      "bytes": 392641,
+      "sha256": "c72dce536d89c7db3e8540ad59f87020e661d766237e91f15dfb01ac67d497c5",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-04",
+      "label": "NIH \u00b7 2025 \u00b7 part 4",
+      "path": "nih-2025-04.json.gz",
+      "count": 4000,
+      "bytes": 406366,
+      "sha256": "68c9c43009b67bf788fdf419c7b01f18253da50a07fd098532365df0812b3373",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-05",
+      "label": "NIH \u00b7 2025 \u00b7 part 5",
+      "path": "nih-2025-05.json.gz",
+      "count": 4000,
+      "bytes": 389290,
+      "sha256": "1169dd154a5fe4dc2e36a50de6965455528140c9046df50954387091a91918de",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-06",
+      "label": "NIH \u00b7 2025 \u00b7 part 6",
+      "path": "nih-2025-06.json.gz",
+      "count": 4000,
+      "bytes": 376553,
+      "sha256": "90abcaef55d460f22a56f2f5f8d7b691e72eff580d09024ca01c5884a1ffb4a9",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-07",
+      "label": "NIH \u00b7 2025 \u00b7 part 7",
+      "path": "nih-2025-07.json.gz",
+      "count": 4000,
+      "bytes": 382594,
+      "sha256": "e4ae49f656eb29e81e18f8a865bece3b7c8bdf30f078b86576156c4b3a2c0998",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-08",
+      "label": "NIH \u00b7 2025 \u00b7 part 8",
+      "path": "nih-2025-08.json.gz",
+      "count": 4000,
+      "bytes": 378919,
+      "sha256": "22f1546c912d955b4227b4dbbc477015df35129310487d1319d153236ff7a1ad",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-09",
+      "label": "NIH \u00b7 2025 \u00b7 part 9",
+      "path": "nih-2025-09.json.gz",
+      "count": 4000,
+      "bytes": 379416,
+      "sha256": "9eaa74f3c35a95819dffbb60b5f222d440eabdde59a005dbae0e0065fdf1d379",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-10",
+      "label": "NIH \u00b7 2025 \u00b7 part 10",
+      "path": "nih-2025-10.json.gz",
+      "count": 4000,
+      "bytes": 382734,
+      "sha256": "4a4e1bd74714dbf1cab7bf756de99c31a658a51137cbf087dd658dc2553753a5",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-11",
+      "label": "NIH \u00b7 2025 \u00b7 part 11",
+      "path": "nih-2025-11.json.gz",
+      "count": 4000,
+      "bytes": 392506,
+      "sha256": "272787d15f5d4b1e493a546c6e28b321101e8cc23f10d948e448413f2a43658d",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-12",
+      "label": "NIH \u00b7 2025 \u00b7 part 12",
+      "path": "nih-2025-12.json.gz",
+      "count": 4000,
+      "bytes": 388692,
+      "sha256": "ad8132760b7cd46d2d9997e408626908946eb5d55714075e54e7d05bd66e1058",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-13",
+      "label": "NIH \u00b7 2025 \u00b7 part 13",
+      "path": "nih-2025-13.json.gz",
+      "count": 4000,
+      "bytes": 381743,
+      "sha256": "ef8ff0c4aa99d85b21695a87be2e234a8d0b4b07341a284a2c9ccc1bf9fdd78e",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-14",
+      "label": "NIH \u00b7 2025 \u00b7 part 14",
+      "path": "nih-2025-14.json.gz",
+      "count": 4000,
+      "bytes": 355163,
+      "sha256": "cff44b6e6f52bd58c481b65518635ad5568be6051e523daa2a446b33029b5780",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-15",
+      "label": "NIH \u00b7 2025 \u00b7 part 15",
+      "path": "nih-2025-15.json.gz",
+      "count": 4000,
+      "bytes": 364095,
+      "sha256": "0409eb23577b8e61bcfc09a932003e30ae4fccb837c865fe20bb7c9884c84754",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-16",
+      "label": "NIH \u00b7 2025 \u00b7 part 16",
+      "path": "nih-2025-16.json.gz",
+      "count": 4000,
+      "bytes": 383182,
+      "sha256": "3c61ce58732c29a4a985713f888e4c44f6eb4450800d9da28cd4f06b6e470b22",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-17",
+      "label": "NIH \u00b7 2025 \u00b7 part 17",
+      "path": "nih-2025-17.json.gz",
+      "count": 4000,
+      "bytes": 384871,
+      "sha256": "ec7592bc51d1991cb7e450e84eeef01d0a2f143e0d02662e7411069999374c3c",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-18",
+      "label": "NIH \u00b7 2025 \u00b7 part 18",
+      "path": "nih-2025-18.json.gz",
+      "count": 4000,
+      "bytes": 363509,
+      "sha256": "8fc1c5a90d69df3fb38ecefe32780352ee754c25793821ad85eae49b9951fb1f",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-19",
+      "label": "NIH \u00b7 2025 \u00b7 part 19",
+      "path": "nih-2025-19.json.gz",
+      "count": 4000,
+      "bytes": 270453,
+      "sha256": "0a0effb0d697f8a205d19b61a951774332131e93fa3b2e1df0e5ee305c0f9bbe",
+      "overview": false
+    },
+    {
+      "id": "nih-2025-20",
+      "label": "NIH \u00b7 2025 \u00b7 part 20",
+      "path": "nih-2025-20.json.gz",
+      "count": 223,
+      "bytes": 20961,
+      "sha256": "63fa8381ff02d141ccfa344fa12af073487aa3f98bfc56f8463390eefc7b3ab9",
+      "overview": false
+    },
+    {
+      "id": "overview",
+      "label": "International overview (sample)",
+      "path": "overview.json.gz",
+      "count": 5000,
+      "bytes": 644846,
+      "sha256": "f31dd44839171c14e13a2ed41076885fb8d44962d194400f0c4179cbd7b6f40e",
+      "overview": true
+    }
+  ]
+}

@@ -3,12 +3,40 @@ import type {
   AsehOpportunity,
   AsehProject,
   FunderEntity,
+  ExpansionManifest,
   OrganizationEntity,
   ScientistEntity,
 } from '../types/commons';
 
 let cachedDataset: AsehDataset | null = null;
 let loadPromise: Promise<AsehDataset> | null = null;
+let cachedBatch: string | null = null;
+let pendingBatch: string | null = null;
+async function inflateGzip(bytes: Uint8Array): Promise<string> {
+  if (typeof DecompressionStream === 'undefined') throw new Error('Browser does not support gzip decompression streams.');
+  // Stream input and output concurrently to avoid backpressure deadlocks.
+  return new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
+export function mergeProjects(base: any[], expanded: any[]): any[] {
+  const projects = new Map(base.map(p => [p.id, {
+    ...p, ...(p.provider === 'NIH' || p.provider === 'CORDIS' ? { sourceCategory: p.sourceCategory || p.discipline, discipline: 'Unclassified' } : {}), measure: p.measure || ({ UKRI: 'grant_total', NIH: 'FY2025_total_cost', CORDIS: 'maximum_EC_contribution', NSF: 'obligated' } as Record<string,string>)[p.provider],
+  }]));
+  const refs = (a: any[] = [], b: any[] = []) => {
+    const byId = new Map(a.map(x => [x.id || x.name, x]));
+    for (const x of b) byId.set(x.id || x.name, { ...byId.get(x.id || x.name), ...x });
+    return [...byId.values()];
+  };
+  for (const p of expanded) {
+    const old = projects.get(p.id);
+    projects.set(p.id, old ? {
+      ...old, ...p, summary: old.summary || p.summary,
+      funders: refs(old.funders, p.funders), people: refs(old.people, p.people),
+      orgs: refs(old.orgs,p.orgs), topics: [...new Set([...(old.topics || []), ...(p.topics || [])])],
+    } : p);
+  }
+  return [...projects.values()];
+}
 
 function buildSearchText(parts: Array<string | undefined | null>): string {
   return parts.filter(Boolean).join(' ').toLowerCase();
@@ -19,10 +47,12 @@ export function normalizeName(name: string): string {
 }
 
 export async function loadAsehDataset(
-  onProgress?: (progress: number, label: string) => void
+  onProgress?: (progress: number, label: string) => void,
+  batchId = 'overview'
 ): Promise<AsehDataset> {
-  if (cachedDataset) return cachedDataset;
-  if (loadPromise) return loadPromise;
+  if (cachedDataset && cachedBatch === batchId) return cachedDataset;
+  if (loadPromise && pendingBatch === batchId) return loadPromise;
+  pendingBatch = batchId;
 
   loadPromise = (async () => {
     try {
@@ -60,19 +90,27 @@ export async function loadAsehDataset(
         offset += b.byteLength;
       }
 
-      let rawJson: string;
-      if (typeof DecompressionStream !== 'undefined' && manifest.format === 'gzip') {
-        const ds = new DecompressionStream('gzip');
-        const writer = ds.writable.getWriter();
-        writer.write(merged);
-        writer.close();
-        rawJson = await new Response(ds.readable).text();
-      } else {
-        throw new Error('Browser does not support gzip decompression streams.');
+      if (manifest.format !== 'gzip') throw new Error('Unexpected baseline format.');
+      const raw = JSON.parse(await inflateGzip(merged));
+      onProgress?.(82, 'Reading international expansion…');
+      const expansionRes = await fetch('./expansion/manifest.json');
+      if (!expansionRes.ok) throw new Error(`Expansion manifest unavailable (HTTP ${expansionRes.status})`);
+      const expansion: ExpansionManifest = await expansionRes.json();
+      const batch = expansion.batches.find(b => b.id === batchId);
+      if (!batch) throw new Error('Unknown expansion batch.');
+      const batchRes = await fetch(`./expansion/${batch.path}`);
+      if (!batchRes.ok) throw new Error(`Expansion batch unavailable (HTTP ${batchRes.status})`);
+      const bytes = new Uint8Array(await batchRes.arrayBuffer());
+      if (bytes.length !== batch.bytes) throw new Error('Expansion batch size mismatch.');
+      if (globalThis.crypto?.subtle) {
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+        if (hex !== batch.sha256) throw new Error('Expansion batch checksum mismatch.');
       }
-
+      const expanded = JSON.parse(await inflateGzip(bytes));
+      if (!Array.isArray(expanded) || expanded.length !== batch.count) throw new Error('Expansion batch count mismatch.');
+      raw.projects = mergeProjects(raw.projects || [], expanded);
       onProgress?.(90, 'Indexing projects, opportunities, and relationships…');
-      const raw = JSON.parse(rawJson);
 
       const projects: AsehProject[] = (raw.projects || []).map((p: any) => {
         const funders = (p.funders || []).map((f: any) => ({ ...f, name: normalizeName(f.name || '') })).filter((f: any) => f.name);
@@ -90,6 +128,7 @@ export async function loadAsehDataset(
             p.title,
             p.summary,
             p.discipline,
+            p.sourceCategory,
             p.provider,
             ...funders.map((f: any) => f.name),
             ...orgs.map((o: any) => o.name),
@@ -152,7 +191,7 @@ export async function loadAsehDataset(
       // Seed snapshot funders with exact full snapshot counts
       for (const f of raw.funders || []) {
         const entry = getOrCreateFunder(f.name, `snapshot:funder:${f.name.toLowerCase().replace(/\s+/g, '-')}`, '', 'historical_funder');
-        entry.snapshotProjectCount = f.count;
+        if (f.name !== 'European Union') entry.snapshotProjectCount = f.count;
       }
 
       for (const p of projects) {
@@ -306,8 +345,10 @@ export async function loadAsehDataset(
 
       const dataset: AsehDataset = {
         snapshot: raw.snapshot || '2026-12-23',
+        expansion,
+        activeBatch: batchId,
         stats: raw.stats,
-        sources: raw.sources || [],
+        sources: [...(raw.sources || []), ...expansion.sources],
         disciplines: raw.disciplines || [],
         funders: raw.funders || [],
         years: raw.years || [],
@@ -324,10 +365,14 @@ export async function loadAsehDataset(
       };
 
       cachedDataset = dataset;
+      cachedBatch = batchId;
+      loadPromise = null;
+      pendingBatch = null;
       onProgress?.(100, 'Ready');
       return dataset;
     } catch (err) {
       loadPromise = null;
+      pendingBatch = null;
       throw err;
     }
   })();

@@ -339,7 +339,12 @@ export const SavedView: React.FC<SavedViewProps> = ({
           <div className="font-mono text-xs tabular-nums divide-y divide-[#1B2639] border-y border-[#1B2639]">
             {[
               ['Snapshot date', dataset.snapshot],
-              ['Projects', `${dataset.stats.projects.toLocaleString('en-US')} snapshot · ${dataset.projects.length.toLocaleString('en-US')} loaded`],
+              ['Projects', `${dataset.stats.projects.toLocaleString('en-US')} baseline snapshot · ${dataset.projects.length.toLocaleString('en-US')} loaded`],
+              ...(dataset.expansion ? [
+                ['International expansion (partial)', `${dataset.expansion.counts.project.toLocaleString('en-US')} NIH + CORDIS records`],
+                ['Expansion retrieval', dataset.expansion.retrievedAt.slice(0,10)],
+                ['Failed sources', 'NSF 2023–2025; no new calls or researchers'],
+              ] : []),
               ['Scientists', `${dataset.stats.scientist.toLocaleString('en-US')} snapshot · ${dataset.scientists.length.toLocaleString('en-US')} loaded`],
               ['Opportunities', `${dataset.stats.opportunities.toLocaleString('en-US')} loaded`],
               ['Organizations', `${dataset.stats.organization.toLocaleString('en-US')} snapshot · ${dataset.organizations.length.toLocaleString('en-US')} loaded`],

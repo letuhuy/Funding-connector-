@@ -475,10 +475,11 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
 
               <div className="grid grid-cols-2 gap-3 text-xs pt-1">
                 <div>
-                  <div className="font-mono text-[10px] uppercase text-[#64748B] dark:text-[#8B9BB0]">Award amount</div>
+                  <div className="font-mono text-[10px] uppercase text-[#64748B] dark:text-[#8B9BB0]">Recorded amount</div>
                   <div className="font-mono text-sm font-medium tabular-nums mt-0.5">
                     {formatExactMoney(p.amount, p.currency)}
                   </div>
+                  {p.measure && <div className="text-[10px] text-[#94A3B8]">{p.measure.replaceAll("_", " ")}</div>}
                 </div>
                 <div>
                   <div className="font-mono text-[10px] uppercase text-[#64748B] dark:text-[#8B9BB0]">Year / Period</div>
@@ -489,6 +490,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
               </div>
 
+              {p.sourceCategory && <div className="text-xs text-[#94A3B8]">Source study section / call code: {p.sourceCategory} (not a discipline)</div>}
               {renderDisciplineMix(classifyDisciplines([p.discipline || '', ...(p.topics || [])], p.title, p.id))}
 
               {entity.match && renderMatchPanel(entity.match)}
@@ -505,7 +507,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
               {(p.funders?.length || 0) > 0 && (
                 <div>
                   <h3 className="text-xs font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0] mb-1.5">
-                    Funders
+                    Funders / administering agencies
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {p.funders!.map((f, i) => (
@@ -518,7 +520,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         }}
                         className="text-xs underline decoration-[#D5D1C7] dark:decoration-[#334155] underline-offset-4 hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]"
                       >
-                        {f.name}
+                        {f.name}{f.relation ? ` (${f.relation.replaceAll("_", " ")})` : ""}
                       </button>
                     ))}
                   </div>
@@ -567,7 +569,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                         }}
                         className="block text-left text-xs underline decoration-[#D5D1C7] dark:decoration-[#334155] underline-offset-4 hover:text-[#1D4ED8] dark:hover:text-[#60A5FA]"
                       >
-                        {o.name}
+                        {o.name}{o.relation ? ` (${o.relation.replaceAll("_", " ")})` : ""}
                       </button>
                     ))}
                   </div>

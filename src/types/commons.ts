@@ -2,6 +2,7 @@ export interface EntityRef {
   id?: string;
   name: string;
   url?: string;
+  relation?: string;
 }
 
 export interface AsehProject {
@@ -9,6 +10,10 @@ export interface AsehProject {
   title: string;
   summary?: string;
   discipline?: string;
+  sourceCategory?: string | null;
+  sourceId?: string;
+  reference?: string;
+  measure?: string;
   status?: string;
   year?: string;
   start?: string | null;
@@ -139,7 +144,20 @@ export interface CountEntry {
   count: number;
 }
 
+export interface ExpansionBatch {
+  id: string; label: string; path: string; count: number; bytes: number; sha256: string; overview: boolean;
+}
+export interface ExpansionManifest {
+  version: string; retrievedAt: string; complete: boolean;
+  counts: { project: number; organization: number; funder: number };
+  projectsByProvider: Record<string, number>;
+  failures: Record<string, string>;
+  sources: AsehSource[];
+  batches: ExpansionBatch[];
+}
 export interface AsehDataset {
+  expansion?: ExpansionManifest;
+  activeBatch?: string;
   snapshot: string;
   stats: AsehStats;
   sources: AsehSource[];
