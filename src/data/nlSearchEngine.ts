@@ -40,6 +40,7 @@ export interface NlSearchResult {
   scoreById: Map<string, number>;
   reasonById: Map<string, string>;
   needsVerificationIds: Set<string>;
+  researchEvidenceById: Map<string, { projectId: string; title: string }>;
   matchCount: number;
   matchCounts: Partial<Record<UniverseNodeKind, number>>;
   contextCount: number;
@@ -77,6 +78,7 @@ const STOP_WORDS = new Set([
 const CONCEPT_CLUSTERS: Record<string, string[]> = {
   // Specific related concepts; avoid general words like history, culture or excavation
   // which would also retrieve unrelated humanities and construction projects.
+  anthropolog: ['anthropolog', 'ethnograph', 'ethnolog', 'human evolution', 'human origins', 'kinship systems', 'forager societies', 'hunter-gatherer', 'primatolog', 'paleoanthropolog'],
   archaeol: ['archaeol', 'prehistor', 'paleolith', 'mesolith', 'neolith', 'chalcolith', 'bronze age', 'iron age', 'ancient dna', 'archaeological excavation', 'material culture', 'lithic assemblage', 'radiocarbon dating', 'ancient pottery', 'ancient settlement'],
   evolutionary: ['evolution', 'adaptive', 'phylogen', 'natural selection', 'evolutionary', 'darwin'],
   medicine: ['medical', 'health', 'clinical', 'disease', 'biomed', 'patholog', 'patient', 'therapy'],
@@ -103,14 +105,28 @@ const CONCEPT_CLUSTERS: Record<string, string[]> = {
 // Canonicalize common spelling variants and word families consistently in both
 // the query and records. Archaeology's spelling variants and adjectival forms
 // share a root, including compound words like bioarchaeology.
+// Profession names are search intent, not asserted professional credentials.
+const RESEARCHER_PROFESSION = /\b(?:anthropologists?|arch(?:ae|e|ea)ologists?|biologists?|microbiologists?|zoologists?|ecologists?|geologists?|paleontologists?|palaeontologists?|sociologists?|psychologists?|epidemiologists?|virologists?|immunologists?|geneticists?|physicists?|chemists?|biochemists?|economists?|historians?|mathematicians?|astronomers?|neuroscientists?|linguists?|demographers?|statisticians?|botanists?|primatologists?)\b/i;
+const PROFESSION_TOPICS: [RegExp, string][] = [
+  [/\bphysicists?\b/g, 'physics'], [/\b(bio)?chemists?\b/g, '$1chemistry'],
+  [/\beconomists?\b/g, 'economics'], [/\bhistorians?\b/g, 'history'],
+  [/\bmathematicians?\b/g, 'mathematics'], [/\bastronomers?\b/g, 'astronomy'],
+  [/\bneuroscientists?\b/g, 'neuroscience'], [/\bgeneticists?\b/g, 'genetics'],
+  [/\blinguists?\b/g, 'linguistics'], [/\bdemographers?\b/g, 'demography'],
+  [/\bstatisticians?\b/g, 'statistics'], [/\bbotanists?\b/g, 'botany'],
+];
+
 function normalizeTopicText(value: string): string {
-  return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  let normalized = value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/arch(?:ae|e|ea)ol[a-z]*/g, 'archaeol')
     .replace(/palaeo/g, 'paleo')
+    .replace(/([a-z]{3,}olog)(?:ies|y|ical|ically|ists?)\b/g, '$1')
     .replace(/tumour/g, 'tumor')
     .replace(/behaviour/g, 'behavior')
     .replace(/modelling/g, 'modeling')
     .replace(/\s+/g, ' ');
+  for (const [pattern, replacement] of PROFESSION_TOPICS) normalized = normalized.replace(pattern, replacement);
+  return normalized;
 }
 
 function containsTopic(text: string, term: string): boolean {
@@ -202,6 +218,8 @@ export function parseNaturalLanguageQuery(rawQuery: string, overrides?: SearchFi
     if (/\b(clos|deadline|within|next|apply|suitable)\b/i.test(q)) entityKinds.push('opportunity');
     else entityKinds.push('opportunity', 'project');
   }
+
+  if (!entityKinds.length && RESEARCHER_PROFESSION.test(q)) entityKinds.push('scientist');
 
   // 2. Disciplines (explicit taxonomy matches)
   const disciplines: DisciplineId[] = [];
@@ -349,7 +367,7 @@ function getEntityGeoText(rec: UniverseNodeRecord): string {
 export function runUniverseNlSearch(
   rawQuery: string,
   layout: UniverseLayout,
-  _dataset: AsehDataset,
+  dataset: AsehDataset,
   overrides?: SearchFilterOverrides
 ): NlSearchResult | null {
   const trimmed = rawQuery.trim();
@@ -361,6 +379,7 @@ export function runUniverseNlSearch(
   const scoreById = new Map<string, number>();
   const reasonById = new Map<string, string>();
   const needsVerificationIds = new Set<string>();
+  const researchEvidenceById = new Map<string, { projectId: string; title: string }>();
 
   const pool: UniverseNodeRecord[] = [
     ...layout.funders,
@@ -385,6 +404,22 @@ export function runUniverseNlSearch(
     }
   }
   const N = pool.length || 1;
+
+  // Researchers' provider records may omit their discipline. Evaluate their actual
+  // linked project titles, summaries, and reported topics, not just their names
+  // or institutions. Use complete projectIds rather than the graph's sampled edges.
+  const linkedEvidence = new Map<string, { projectId: string; title: string; exact: string[]; related: string[]; strength: number }>();
+  if (parsed.themeTerms.length && (!parsed.entityKinds.length || parsed.entityKinds.includes('scientist'))) {
+    const relatedTerms = parsed.expandedTerms.filter(t => !parsed.themeTerms.includes(t));
+    for (const p of dataset.projects) {
+      const text = normalizeTopicText([p.title, p.summary, p.discipline, ...(p.topics || [])].filter(Boolean).join(' '));
+      const exact = parsed.themeTerms.filter(t => containsTopic(text, t));
+      const related = relatedTerms.filter(t => containsTopic(text, t));
+      if (exact.length || related.length) linkedEvidence.set(p.id, {
+        projectId: p.id, title: p.title, exact, related, strength: exact.length * 4 + Math.min(3, related.length),
+      });
+    }
+  }
 
   for (const [index, rec] of pool.entries()) {
     // Hard entity kind filter when explicitly requested
@@ -467,6 +502,24 @@ export function runUniverseNlSearch(
     }
     if (conceptHits > 0) matchedReasons.push(`Related concepts: ${relatedHits.join(', ')}`);
 
+    // Search linked research for individuals even when provider discipline labels
+    // are missing. Preserve explicit evidence and label the association honestly.
+    let projectEvidence: { projectId: string; title: string; exact: string[]; related: string[]; strength: number } | undefined;
+    if (rec.entity.kind === 'scientist') {
+      for (const id of rec.entity.item.projectIds) {
+        const candidate = linkedEvidence.get(id);
+        if (candidate && (!projectEvidence || candidate.strength > projectEvidence.strength)) projectEvidence = candidate;
+      }
+      if (projectEvidence) {
+        score += projectEvidence.exact.length ? 25 : 10;
+        matchedReasons.push(`Linked research: ${projectEvidence.title} · Research association; professional title not verified`);
+      } else if (RESEARCHER_PROFESSION.test(trimmed) && parsed.entityKinds.includes('scientist') && parsed.themeTerms.length) {
+        // Do not label a person a domain expert just because their employer has
+        // a relevant word in its name.
+        continue;
+      }
+    }
+
     // Discipline boost
     if (parsed.disciplines.length > 0) {
       const discHit = parsed.disciplines.filter(
@@ -482,7 +535,7 @@ export function runUniverseNlSearch(
       parsed.themeTerms.length === 0 &&
       (parsed.minAmount !== null || parsed.maxDeadlineDays !== null || parsed.geoLabel !== null || parsed.entityKinds.length > 0 || parsed.disciplines.length > 0);
 
-    if (!hasHardOnly && parsed.themeTerms.length > 0 && exactTermHits === 0 && conceptHits === 0) {
+    if (!hasHardOnly && parsed.themeTerms.length > 0 && exactTermHits === 0 && conceptHits === 0 && !projectEvidence) {
       continue;
     }
 
@@ -501,6 +554,7 @@ export function runUniverseNlSearch(
 
     const finalScore = Math.min(100, Math.round(score > 0 ? Math.min(99, 24 + score) : 65));
     directMatchIds.add(rec.id);
+    if (projectEvidence) researchEvidenceById.set(rec.id, { projectId: projectEvidence.projectId, title: projectEvidence.title });
     scoreById.set(rec.id, finalScore);
     reasonById.set(rec.id, matchedReasons.join(' · ') || 'Matches structured filter');
   }
@@ -557,6 +611,7 @@ export function runUniverseNlSearch(
     scoreById,
     reasonById,
     needsVerificationIds,
+    researchEvidenceById,
     matchCount: directMatchIds.size,
     matchCounts,
     contextCount: contextualIds.size,

@@ -415,6 +415,12 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
                               <div className="text-[10.5px] text-[#7E96B8] line-clamp-1">
                                 {row.subMeta}
                               </div>
+                              {nlResult?.researchEvidenceById.get(row.record.id) && (
+                                <div className="text-[10.5px] text-[#9BB0CB] mt-1">
+                                  Linked research: {nlResult.researchEvidenceById.get(row.record.id)!.title}
+                                  <div className="text-[9.5px] text-[#7A8EA8]">Professional title unverified</div>
+                                </div>
+                              )}
                               {row.needsVerification && (
                                 <div className="inline-flex items-center gap-1 text-[9.5px] font-mono text-[#FCD34D] mt-0.5">
                                   <AlertTriangle className="w-3 h-3" /> Verify eligibility with source
