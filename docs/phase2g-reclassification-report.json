@@ -1,0 +1,597 @@
+{
+  "version": "ASEH-Phase2G-0.7.0",
+  "source_sha256": {
+    "phase2d": "dc83894e838bcee3febbe4cab0e7b7c550d436d843fd5ba7629b5ac0035bcde5",
+    "phase2f_private": "6b06cff0b359f3c746c7cb4af01bbd6143e67c52d25325f1a69f9d6575f6e936",
+    "baseline": "8817394e4f85fe5513e6ddf479d286261213752ff6db9ad0507f4ffc6bcc93a9"
+  },
+  "input_audit": {
+    "text_recovered_provider_text": 58483,
+    "taxonomy_human_validated_flag_true_with_mapping": 514,
+    "text_existing_snapshot": 14301,
+    "text_missing_or_conflicting": 1916,
+    "invalid_or_conflicting_human_validation_flag": 79,
+    "unmapped_taxonomy_rows": 6
+  },
+  "counts": {
+    "CORDIS": {
+      "total": 9635,
+      "source_taxonomy": 7983,
+      "source_multidisciplinary": 4973,
+      "source_primary_tie": 2034,
+      "source_flag_true": 514,
+      "provisional": 776,
+      "abstained": 876,
+      "multidisciplinary_candidate": 4974,
+      "pub_title_available": 5081,
+      "category_context": 0,
+      "model_gate_any": 779,
+      "prior_phase2d_below_gate": 5695,
+      "primary_pub_corroborated": 1908
+    },
+    "NIH": {
+      "total": 50731,
+      "source_taxonomy": 0,
+      "source_multidisciplinary": 0,
+      "source_primary_tie": 0,
+      "source_flag_true": 0,
+      "provisional": 37404,
+      "abstained": 13327,
+      "multidisciplinary_candidate": 369,
+      "pub_title_available": 37646,
+      "category_context": 41982,
+      "model_gate_any": 45161,
+      "prior_phase2d_below_gate": 23884,
+      "primary_terms_corroborated": 15956,
+      "primary_pub_corroborated": 19040
+    },
+    "UKRI": {
+      "total": 14334,
+      "source_taxonomy": 0,
+      "source_multidisciplinary": 0,
+      "source_primary_tie": 0,
+      "source_flag_true": 0,
+      "provisional": 5758,
+      "abstained": 8576,
+      "multidisciplinary_candidate": 0,
+      "pub_title_available": 0,
+      "category_context": 0,
+      "model_gate_any": 6004,
+      "prior_phase2d_below_gate": 8264
+    }
+  },
+  "benchmark": {
+    "title": {
+      "UKRI": {
+        "n": 4922,
+        "top1_agreement_single_label": 0.7279034690799396,
+        "top1_any_source_label_agreement": 0.7675741568468102,
+        "macro_f1": 0.5992794040414621,
+        "projects_emitted": 3788,
+        "label_agreement": 0.7782988701769346,
+        "labels_emitted": 4691,
+        "label_recall": 0.5346317176746229,
+        "per_domain": {
+          "Arts & Humanities": {
+            "emitted": 895,
+            "agreement": 0.7877094972067039,
+            "wilson95_lower": 0.7597176474298848,
+            "source_positive": 908
+          },
+          "Social & Policy": {
+            "emitted": 970,
+            "agreement": 0.7690721649484537,
+            "wilson95_lower": 0.7415206978704724,
+            "source_positive": 1155
+          },
+          "Life & Health": {
+            "emitted": 770,
+            "agreement": 0.7532467532467533,
+            "wilson95_lower": 0.721587582513073,
+            "source_positive": 935
+          },
+          "Agri & Ecology": {
+            "emitted": 323,
+            "agreement": 0.8080495356037152,
+            "wilson95_lower": 0.7615782127360607,
+            "source_positive": 647
+          },
+          "Climate & Earth": {
+            "emitted": 499,
+            "agreement": 0.8076152304609219,
+            "wilson95_lower": 0.7707319763311976,
+            "source_positive": 618
+          },
+          "Computing & Math": {
+            "emitted": 357,
+            "agreement": 0.7871148459383753,
+            "wilson95_lower": 0.7417110402239585,
+            "source_positive": 740
+          },
+          "Engineering & Energy": {
+            "emitted": 198,
+            "agreement": 0.7575757575757576,
+            "wilson95_lower": 0.6933481176281379,
+            "source_positive": 723
+          },
+          "Physics & Space": {
+            "emitted": 477,
+            "agreement": 0.7735849056603774,
+            "wilson95_lower": 0.7339275807589604,
+            "source_positive": 554
+          },
+          "Chemistry & Materials": {
+            "emitted": 202,
+            "agreement": 0.7722772277227723,
+            "wilson95_lower": 0.7096807623873929,
+            "source_positive": 549
+          }
+        },
+        "same_full_text_cohort": {
+          "n": 4921,
+          "top1_agreement_single_label": 0.727821363910682,
+          "top1_any_source_label_agreement": 0.7675269254216622,
+          "macro_f1": 0.5992376935835979,
+          "projects_emitted": 3787,
+          "label_agreement": 0.7782515991471215,
+          "labels_emitted": 4690,
+          "label_recall": 0.5345635618043351,
+          "per_domain": {
+            "Arts & Humanities": {
+              "emitted": 895,
+              "agreement": 0.7877094972067039,
+              "wilson95_lower": 0.7597176474298848,
+              "source_positive": 908
+            },
+            "Social & Policy": {
+              "emitted": 970,
+              "agreement": 0.7690721649484537,
+              "wilson95_lower": 0.7415206978704724,
+              "source_positive": 1155
+            },
+            "Life & Health": {
+              "emitted": 769,
+              "agreement": 0.752925877763329,
+              "wilson95_lower": 0.7212337786955542,
+              "source_positive": 934
+            },
+            "Agri & Ecology": {
+              "emitted": 323,
+              "agreement": 0.8080495356037152,
+              "wilson95_lower": 0.7615782127360607,
+              "source_positive": 647
+            },
+            "Climate & Earth": {
+              "emitted": 499,
+              "agreement": 0.8076152304609219,
+              "wilson95_lower": 0.7707319763311976,
+              "source_positive": 618
+            },
+            "Computing & Math": {
+              "emitted": 357,
+              "agreement": 0.7871148459383753,
+              "wilson95_lower": 0.7417110402239585,
+              "source_positive": 740
+            },
+            "Engineering & Energy": {
+              "emitted": 198,
+              "agreement": 0.7575757575757576,
+              "wilson95_lower": 0.6933481176281379,
+              "source_positive": 723
+            },
+            "Physics & Space": {
+              "emitted": 477,
+              "agreement": 0.7735849056603774,
+              "wilson95_lower": 0.7339275807589604,
+              "source_positive": 554
+            },
+            "Chemistry & Materials": {
+              "emitted": 202,
+              "agreement": 0.7722772277227723,
+              "wilson95_lower": 0.7096807623873929,
+              "source_positive": 549
+            }
+          }
+        }
+      },
+      "CORDIS": {
+        "n": 1372,
+        "top1_agreement_single_label": 0.5555555555555556,
+        "top1_any_source_label_agreement": 0.6501457725947521,
+        "macro_f1": 0.1273258004640132,
+        "projects_emitted": 606,
+        "label_agreement": 0.7922077922077922,
+        "labels_emitted": 616,
+        "label_recall": 0.185480805777271,
+        "per_domain": {
+          "Arts & Humanities": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 104
+          },
+          "Social & Policy": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 382
+          },
+          "Life & Health": {
+            "emitted": 519,
+            "agreement": 0.7861271676300579,
+            "wilson95_lower": 0.7488144549580921,
+            "source_positive": 595
+          },
+          "Agri & Ecology": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 126
+          },
+          "Climate & Earth": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 92
+          },
+          "Computing & Math": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 397
+          },
+          "Engineering & Energy": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 399
+          },
+          "Physics & Space": {
+            "emitted": 97,
+            "agreement": 0.8247422680412371,
+            "wilson95_lower": 0.7371417860256466,
+            "source_positive": 290
+          },
+          "Chemistry & Materials": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 246
+          }
+        },
+        "same_full_text_cohort": {
+          "n": 1372,
+          "top1_agreement_single_label": 0.5555555555555556,
+          "top1_any_source_label_agreement": 0.6501457725947521,
+          "macro_f1": 0.1273258004640132,
+          "projects_emitted": 606,
+          "label_agreement": 0.7922077922077922,
+          "labels_emitted": 616,
+          "label_recall": 0.185480805777271,
+          "per_domain": {
+            "Arts & Humanities": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 104
+            },
+            "Social & Policy": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 382
+            },
+            "Life & Health": {
+              "emitted": 519,
+              "agreement": 0.7861271676300579,
+              "wilson95_lower": 0.7488144549580921,
+              "source_positive": 595
+            },
+            "Agri & Ecology": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 126
+            },
+            "Climate & Earth": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 92
+            },
+            "Computing & Math": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 397
+            },
+            "Engineering & Energy": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 399
+            },
+            "Physics & Space": {
+              "emitted": 97,
+              "agreement": 0.8247422680412371,
+              "wilson95_lower": 0.7371417860256466,
+              "source_positive": 290
+            },
+            "Chemistry & Materials": {
+              "emitted": 0,
+              "agreement": null,
+              "wilson95_lower": 0.0,
+              "source_positive": 246
+            }
+          }
+        }
+      }
+    },
+    "full": {
+      "UKRI": {
+        "n": 4921,
+        "top1_agreement_single_label": 0.7978273989136995,
+        "top1_any_source_label_agreement": 0.8209713472871367,
+        "macro_f1": 0.6628451721186839,
+        "projects_emitted": 4182,
+        "label_agreement": 0.7936718453959833,
+        "labels_emitted": 5278,
+        "label_recall": 0.6135032220269478,
+        "per_domain": {
+          "Arts & Humanities": {
+            "emitted": 955,
+            "agreement": 0.7884816753926701,
+            "wilson95_lower": 0.7614505292402056,
+            "source_positive": 908
+          },
+          "Social & Policy": {
+            "emitted": 1115,
+            "agreement": 0.7650224215246637,
+            "wilson95_lower": 0.7392517632364652,
+            "source_positive": 1155
+          },
+          "Life & Health": {
+            "emitted": 870,
+            "agreement": 0.767816091954023,
+            "wilson95_lower": 0.7386187145609777,
+            "source_positive": 934
+          },
+          "Agri & Ecology": {
+            "emitted": 430,
+            "agreement": 0.7976744186046512,
+            "wilson95_lower": 0.7571435631413935,
+            "source_positive": 647
+          },
+          "Climate & Earth": {
+            "emitted": 526,
+            "agreement": 0.844106463878327,
+            "wilson95_lower": 0.8106225123156691,
+            "source_positive": 618
+          },
+          "Computing & Math": {
+            "emitted": 445,
+            "agreement": 0.802247191011236,
+            "wilson95_lower": 0.7627206519752365,
+            "source_positive": 740
+          },
+          "Engineering & Energy": {
+            "emitted": 214,
+            "agreement": 0.8177570093457944,
+            "wilson95_lower": 0.7605828084836851,
+            "source_positive": 723
+          },
+          "Physics & Space": {
+            "emitted": 466,
+            "agreement": 0.8369098712446352,
+            "wilson95_lower": 0.8006350916521545,
+            "source_positive": 554
+          },
+          "Chemistry & Materials": {
+            "emitted": 257,
+            "agreement": 0.8015564202334631,
+            "wilson95_lower": 0.7485109729563906,
+            "source_positive": 549
+          }
+        }
+      },
+      "CORDIS": {
+        "n": 1372,
+        "top1_agreement_single_label": 0.7212806026365348,
+        "top1_any_source_label_agreement": 0.8083090379008746,
+        "macro_f1": 0.25579726160862937,
+        "projects_emitted": 1028,
+        "label_agreement": 0.7813021702838063,
+        "labels_emitted": 1198,
+        "label_recall": 0.3557582668187001,
+        "per_domain": {
+          "Arts & Humanities": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 104
+          },
+          "Social & Policy": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 382
+          },
+          "Life & Health": {
+            "emitted": 682,
+            "agreement": 0.7932551319648093,
+            "wilson95_lower": 0.761259298932992,
+            "source_positive": 595
+          },
+          "Agri & Ecology": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 126
+          },
+          "Climate & Earth": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 92
+          },
+          "Computing & Math": {
+            "emitted": 108,
+            "agreement": 0.8611111111111112,
+            "wilson95_lower": 0.7834242421937365,
+            "source_positive": 397
+          },
+          "Engineering & Energy": {
+            "emitted": 127,
+            "agreement": 0.7559055118110236,
+            "wilson95_lower": 0.6744063786431129,
+            "source_positive": 399
+          },
+          "Physics & Space": {
+            "emitted": 281,
+            "agreement": 0.7330960854092526,
+            "wilson95_lower": 0.6784859413844236,
+            "source_positive": 290
+          },
+          "Chemistry & Materials": {
+            "emitted": 0,
+            "agreement": null,
+            "wilson95_lower": 0.0,
+            "source_positive": 246
+          }
+        }
+      }
+    }
+  },
+  "thresholds": {
+    "title": {
+      "UKRI": {
+        "Arts & Humanities": 0.04898698881268498,
+        "Social & Policy": 0.3431939387321472,
+        "Life & Health": 0.3685692900419246,
+        "Agri & Ecology": 0.582647511959076,
+        "Climate & Earth": 0.29893973171711213,
+        "Computing & Math": 0.6875566941499711,
+        "Engineering & Energy": 0.902725052833557,
+        "Physics & Space": 0.36691977590322483,
+        "Chemistry & Materials": 0.9079175424575803
+      },
+      "CORDIS": {
+        "Arts & Humanities": null,
+        "Social & Policy": null,
+        "Life & Health": 0.0,
+        "Agri & Ecology": null,
+        "Climate & Earth": null,
+        "Computing & Math": null,
+        "Engineering & Energy": null,
+        "Physics & Space": 0.4656000649929046,
+        "Chemistry & Materials": null
+      }
+    },
+    "full": {
+      "UKRI": {
+        "Arts & Humanities": -0.07048892527818681,
+        "Social & Policy": 0.16224367082119034,
+        "Life & Health": 0.08898553460836398,
+        "Agri & Ecology": 0.3289992213249206,
+        "Climate & Earth": 0.213885154724122,
+        "Computing & Math": 0.3542467844486244,
+        "Engineering & Energy": 0.748531365394594,
+        "Physics & Space": 0.22956653296947482,
+        "Chemistry & Materials": 0.5769379973411566
+      },
+      "CORDIS": {
+        "Arts & Humanities": null,
+        "Social & Policy": null,
+        "Life & Health": -0.27165457606315613,
+        "Agri & Ecology": null,
+        "Climate & Earth": null,
+        "Computing & Math": 0.9205006051063538,
+        "Engineering & Energy": 0.8166430473327639,
+        "Physics & Space": 0.0,
+        "Chemistry & Materials": null
+      }
+    }
+  },
+  "splits": [
+    24089,
+    6583,
+    6294
+  ],
+  "conflicting_title_rows_excluded": 536,
+  "total_projects": 404583,
+  "phase2d_exploratory": 329883,
+  "residual_total": 74700,
+  "model": "word+character TF-IDF class-balanced one-vs-rest LinearSVC",
+  "resolved_model_revisions": {
+    "title": null,
+    "full": null
+  },
+  "publication_title_inference": "title model, at least two of up to four exact-linked publication titles agree; not calibrated for publication text",
+  "limitations": [
+    "Mapped provider taxonomy agreement, not independent scientific accuracy. Source labels may be incomplete and automatically generated; unlisted domains are proxy negatives.",
+    "NIH has no independent discipline holdout; candidates require stricter proxy gate plus exact RCDC category agreement. No confidence probability claimed.",
+    "EuroSciVoc flag scope unspecified; only literal true/false accepted; primary is highest distinct taxonomy-path count, stable tie-break, not measured importance.",
+    "Publication evidence is same-project CORDIS DOI or NIH grant-series, not NIHs exact fiscal-year output; publication titles are corroboration only.",
+    "Research terms/categories are provider context, not independent evidence. Model scores are excluded from taxonomy-anchored rows (which may have been used for training); extra inferred secondaries are not asserted on those rows. No candidate published or source records changed."
+  ],
+  "seconds": 377.1278100640001,
+  "source_domain_counts": {
+    "Engineering & Energy": 2491,
+    "Social & Policy": 2332,
+    "Agri & Ecology": 809,
+    "Arts & Humanities": 646,
+    "Physics & Space": 1694,
+    "Chemistry & Materials": 1415,
+    "Climate & Earth": 534,
+    "Life & Health": 3430,
+    "Computing & Math": 2256
+  },
+  "primary_distribution": {
+    "CORDIS": {
+      "source_taxonomy_crosswalk | Engineering & Energy": 959,
+      "provisional_evidence_candidate | Life & Health": 514,
+      "source_taxonomy_crosswalk | Social & Policy": 1465,
+      "source_taxonomy_crosswalk | Agri & Ecology": 235,
+      "source_taxonomy_crosswalk | Arts & Humanities": 448,
+      "abstained | None": 876,
+      "source_taxonomy_crosswalk | Chemistry & Materials": 374,
+      "source_taxonomy_crosswalk | Life & Health": 2686,
+      "provisional_evidence_candidate | Physics & Space": 134,
+      "source_taxonomy_crosswalk | Computing & Math": 902,
+      "provisional_evidence_candidate | Computing & Math": 62,
+      "source_taxonomy_crosswalk | Physics & Space": 760,
+      "source_taxonomy_crosswalk | Climate & Earth": 154,
+      "provisional_evidence_candidate | Engineering & Energy": 66
+    },
+    "NIH": {
+      "abstained | None": 13327,
+      "provisional_evidence_candidate | Life & Health": 36882,
+      "provisional_evidence_candidate | Computing & Math": 522
+    },
+    "UKRI": {
+      "abstained | None": 8576,
+      "provisional_evidence_candidate | Life & Health": 1145,
+      "provisional_evidence_candidate | Arts & Humanities": 1882,
+      "provisional_evidence_candidate | Social & Policy": 1313,
+      "provisional_evidence_candidate | Chemistry & Materials": 128,
+      "provisional_evidence_candidate | Physics & Space": 204,
+      "provisional_evidence_candidate | Computing & Math": 381,
+      "provisional_evidence_candidate | Agri & Ecology": 246,
+      "provisional_evidence_candidate | Climate & Earth": 407,
+      "provisional_evidence_candidate | Engineering & Energy": 52
+    }
+  },
+  "postprocess": {
+    "source_anchor_model_scores_removed": 7983,
+    "source_anchor_secondary_candidates_removed": true,
+    "reason": "Source anchor rows may have been used for training; no in-sample model claims. No primary labels altered."
+  },
+  "checks": {
+    "exact_residual_id_set": true,
+    "unique_project_ids": true,
+    "valid_primary_status": true,
+    "source_anchor_scores_excluded": true,
+    "nih_candidate_category_agreement": true,
+    "baseline_sha256_unchanged": true
+  }
+}
