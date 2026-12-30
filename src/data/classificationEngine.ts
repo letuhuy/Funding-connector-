@@ -3,6 +3,7 @@ import {
   DISCIPLINES,
   DISCIPLINE_BY_ID,
   classifyDisciplines,
+  classifyProjectDiscipline,
   type DisciplineClassification,
   type DisciplineId,
   type DisciplineProvenance,
@@ -44,11 +45,11 @@ const VALID_PROVENANCE = new Set<string>(['source-reported', 'ai-inferred', 'pro
 
 const BUILTIN_PHASE2B_STATUS: ClassificationEngineStatus = {
   activeEngine: 'phase2b',
-  activeVersionLabel: 'Phase 2B (built-in fallback)',
+  activeVersionLabel: 'ASEH Phase 2B',
   phase2bStatus: 'active',
   phase2cStatus: 'not_supplied',
   phase2dStatus: 'not_supplied',
-  sidecarDetail: 'No Phase 2C or Phase 2D classification sidecar files supplied; using Phase 2B taxonomy.',
+  sidecarDetail: 'No Phase 2C or Phase 2D classification sidecar files supplied; using ASEH Phase 2B.',
   loadedSidecarRecords: 0,
 };
 
@@ -312,6 +313,48 @@ export function classifyProject(
       };
     }
     return buildSidecarClassification(rec, p.id, sidecar.phase);
+  }
+
+  // Prefer real sharded Phase 2B decision when loaded on the project
+  if (p.phase2b !== undefined) {
+    if (p.phase2b) {
+      const b = p.phase2b.basis;
+      const provenance: DisciplineProvenance =
+        b === 'provider_crosswalk' || b === 'source_relationship_crosswalk'
+          ? 'source-reported'
+          : b === 'transfer' || b === 'tentative'
+            ? 'provisional'
+            : 'ai-inferred';
+      if (mode === 'source_only' && provenance !== 'source-reported') {
+        const unc = DISCIPLINE_BY_ID.get('unclassified')!;
+        return {
+          primaryId: 'unclassified',
+          primaryColor: unc.color,
+          subShade: unc.color,
+          basis: 'missing',
+          provenance: 'unclassified',
+          engine: 'phase2b',
+          mix: [{ id: 'unclassified', label: unc.label, color: unc.color, weight: 1, basis: 'observed', provenance: 'unclassified' }],
+          isMultidisciplinary: false,
+        };
+      }
+      const cls = classifyProjectDiscipline(p);
+      return {
+        ...cls,
+        provenance,
+        engine: 'phase2b',
+        mix: cls.mix.map((m) => ({ ...m, provenance })),
+      };
+    }
+    // Explicitly null phase2b => honor source labels only without keyword guessing
+    const cls = classifyProjectDiscipline(p);
+    const provenance = normalizeProvenance(cls.basis);
+    return {
+      ...cls,
+      provenance,
+      engine: 'phase2b',
+      mix: cls.mix.map((m) => ({ ...m, provenance })),
+    };
   }
 
   const observedLabels = [p.discipline || '', ...(p.topics || [])];

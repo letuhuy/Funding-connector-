@@ -25,6 +25,15 @@ interface UniverseLegendProps {
     missingProjects: number;
     multidisciplinaryNodes: number;
   };
+  classificationMode?: 'phase2b_inferred' | 'source_only';
+  multidisciplinaryMode?: boolean;
+  provenanceBreakdown?: {
+    sourceReported: number;
+    aiInferred: number;
+    provisional: number;
+    unclassified: number;
+  };
+  activeEngineVersion?: string;
 }
 
 const ENTITY_LEGEND_ITEMS: Array<{
@@ -56,6 +65,10 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
   onClearAllFilters,
   disciplineCounts,
   classificationStats,
+  classificationMode = 'phase2b_inferred',
+  multidisciplinaryMode = false,
+  provenanceBreakdown,
+  activeEngineVersion,
 }) => {
   const hasFilters =
     filterDiscipline !== null || filterKind !== null || hiddenDisciplines.size > 0;
@@ -249,13 +262,13 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2">
                   <span className="w-5 h-[2px] bg-[#60A5FA] inline-block rounded-full" />
-                  <span>Observed funding / administering agency link</span>
+                  <span>Observed link (colored by connected project)</span>
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2">
                   <span className="w-5 border-t-2 border-dashed border-[#22C55E] inline-block" />
-                  <span>Potential match (algorithmic)</span>
+                  <span>Inferred / potential match</span>
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -265,25 +278,40 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                     <span className="flex-1 bg-[#F59E0B]" />
                     <span className="flex-1 bg-[#8B5CF6]" />
                   </span>
-                  <span>Multidisciplinary arc mix</span>
+                  <span>Multidisciplinary arcs{multidisciplinaryMode ? ' + bridges' : ''}</span>
                 </span>
               </div>
               <div className="pt-1 border-t border-[#172133] space-y-0.5 text-[9.5px] text-[#8EA2BF]">
-                <div className="flex items-center gap-2">
-                  <span className="w-5 h-[1px] bg-[#94A3B8] inline-block" />
-                  <span className="w-5 h-[3.5px] bg-[#94A3B8] rounded-full inline-block" />
-                  <span>Thickness = award amount (in Network)</span>
-                </div>
+                <div>Solid = observed · Dashed = inferred / provisional</div>
+                <div>Node shape = entity type · Color = discipline</div>
                 <div>Compatibility: green strong · amber moderate · red weak</div>
-                <div>Length in Scientist view = time until deadline</div>
               </div>
             </div>
 
             {/* 4. Provenance summary */}
             <div className="pt-2 border-t border-[#1B2639] font-mono text-[9.5px] text-[#7A8EA8] space-y-0.5 tabular-nums">
-              <div>Observed: {classificationStats.observedProjects.toLocaleString('en-US')} projects</div>
-              <div>Inferred (including tentative/provisional): {classificationStats.inferredProjects.toLocaleString('en-US')} projects</div>
-              <div>Unclassified: {classificationStats.missingProjects.toLocaleString('en-US')} projects</div>
+              {activeEngineVersion && (
+                <div className="text-[#CBD5E1] font-medium mb-0.5">
+                  {activeEngineVersion} · {classificationMode === 'source_only' ? 'Source only' : 'Inferred + source'}
+                </div>
+              )}
+              <div>
+                Source-reported:{' '}
+                {(provenanceBreakdown?.sourceReported ?? classificationStats.observedProjects).toLocaleString('en-US')}
+              </div>
+              <div>
+                AI-inferred:{' '}
+                {(provenanceBreakdown?.aiInferred ?? classificationStats.inferredProjects).toLocaleString('en-US')}
+              </div>
+              {(provenanceBreakdown?.provisional ?? 0) > 0 && (
+                <div>
+                  Provisional: {provenanceBreakdown!.provisional.toLocaleString('en-US')}
+                </div>
+              )}
+              <div>
+                Unclassified:{' '}
+                {(provenanceBreakdown?.unclassified ?? classificationStats.missingProjects).toLocaleString('en-US')}
+              </div>
             </div>
           </div>
         </div>

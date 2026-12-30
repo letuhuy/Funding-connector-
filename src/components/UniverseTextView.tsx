@@ -14,6 +14,7 @@ import type { AsehDataset, SelectedEntity } from '../types/commons';
 import type { UniverseLayout, UniverseNodeKind, UniverseNodeRecord } from '../data/universeLayout';
 import type { DisciplineId } from '../data/disciplines';
 import { DISCIPLINE_BY_ID, classifyProjectDiscipline, projectDisciplineLabel, projectDisciplineBasis } from '../data/disciplines';
+import { classifyProject, type ClassificationMode } from '../data/classificationEngine';
 import { inferRegionFromRecord, type NlSearchResult } from '../data/nlSearchEngine';
 import { computeDeadlineInfo, formatExactMoney } from '../data/matchingEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
@@ -42,6 +43,8 @@ interface UniverseTextViewProps {
   selectedEntityId: string | null;
   onSelectEntity: (ent: SelectedEntity) => void;
   onLocateInMode: (mode: '3d' | '2d', record: UniverseNodeRecord) => void;
+  classificationMode?: ClassificationMode;
+  multidisciplinaryMode?: boolean;
 }
 
 const PAGE_SIZE = 25;
@@ -83,6 +86,8 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
   selectedEntityId,
   onSelectEntity,
   onLocateInMode,
+  classificationMode = 'phase2b_inferred',
+  multidisciplinaryMode = false,
 }) => {
   const [tab, setTab] = useState<TextTab>('all');
   const [sortKey, setSortKey] = useState<SortKey>(nlResult ? 'relevance' : 'amount');
@@ -208,7 +213,9 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         if (nlResult && !nlResult.directMatchIds.has(p.id)) continue;
         if (filterKind && filterKind !== 'project') continue;
 
-        const cls = classifyProjectDiscipline(p);
+        const cls =
+          layout.projectClassificationById.get(p.id) ||
+          (classificationMode === 'source_only' ? classifyProject(p, 'source_only') : classifyProjectDiscipline(p));
         const primaryId = cls.primaryId;
         const primaryColor = cls.primaryColor;
         const basis = cls.basis;
@@ -242,7 +249,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     }
 
     return out;
-  }, [dataset, layout, layers, hiddenDisciplines, filterKind, filterDiscipline, nlResult]);
+  }, [dataset, layout, layers, hiddenDisciplines, filterKind, filterDiscipline, nlResult, classificationMode]);
 
   // Tab counts
   const tabCounts = useMemo(() => {
@@ -387,7 +394,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         url,
       };
     });
-  }, [filteredAndSorted, safePage, dataset, layout.clusters]);
+  }, [filteredAndSorted, safePage, dataset, layout.clusters, classificationMode]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -552,12 +559,34 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
                             <span className="text-[11px] text-[#CBD5E1]">{row.record.discipline}</span>
                           </div>
                           <div className="text-[9.5px] font-mono text-[#6E829E]">
-                            {row.record.entity.kind === 'project' ? projectDisciplineBasis(row.record.entity.item, row.record.classification) : row.record.classification.basis === 'observed'
-                              ? 'Observed'
-                              : row.record.classification.basis === 'inferred'
-                                ? 'Inferred'
-                                : 'Unclassified'}
+                            {row.record.entity.kind === 'project'
+                              ? projectDisciplineBasis(row.record.entity.item, row.record.classification)
+                              : row.record.classification.provenance === 'source-reported'
+                                ? 'Source-reported'
+                                : row.record.classification.provenance === 'provisional'
+                                  ? 'Provisional'
+                                  : row.record.classification.provenance === 'ai-inferred'
+                                    ? 'AI-inferred'
+                                    : row.record.classification.basis === 'observed'
+                                      ? 'Observed'
+                                      : row.record.classification.basis === 'inferred'
+                                        ? 'Inferred'
+                                        : 'Unclassified'}
+                            {row.record.kind === 'scientist' && ' · Research profile'}
                           </div>
+                          {multidisciplinaryMode && row.record.classification.isMultidisciplinary && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                              {row.record.classification.mix.slice(0, 3).map((m) => (
+                                <span
+                                  key={m.id}
+                                  className="inline-flex items-center gap-1 px-1 py-0.5 rounded bg-[#0F1929] border border-[#243248] text-[9px] font-mono text-[#CBD5E1]"
+                                >
+                                  <span className="w-1.5 h-1.5 rounded-sm" style={{ backgroundColor: m.color }} />
+                                  {m.label} {Math.round(m.weight * 100)}%
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums whitespace-nowrap text-[#E2E8F0]">
                           {row.fundingLabel}

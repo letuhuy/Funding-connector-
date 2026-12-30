@@ -22,6 +22,7 @@ import {
   interpolateCompatibilityColor,
 } from '../data/matchingEngine';
 import { classifyDisciplines, classifyProjectDiscipline, projectDisciplineBasis, type DisciplineClassification } from '../data/disciplines';
+import type { AggregatedEntityProfile } from '../data/classificationEngine';
 
 interface EntityInspectorProps {
   entity: SelectedEntity | null;
@@ -29,6 +30,8 @@ interface EntityInspectorProps {
   savedState: SavedState;
   isDark: boolean;
   expandedOrgs: Set<string>;
+  projectClassificationById?: Map<string, DisciplineClassification>;
+  entityProfileById?: Map<string, AggregatedEntityProfile>;
   onClose: () => void;
   onSetStatus: (id: string, status: ItemActionStatus | null) => void;
   onSetReminder: (id: string, date: string) => void;
@@ -48,6 +51,8 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
   savedState,
   isDark,
   expandedOrgs,
+  projectClassificationById,
+  entityProfileById,
   onClose,
   onSetStatus,
   onSetReminder,
@@ -154,50 +159,81 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
     </div>
   );
 
-  const renderDisciplineMix = (classification: DisciplineClassification, provenance?: string) => (
-    <div className="py-2.5 border-y border-[#E2DFD7] dark:border-[#1E293B] space-y-2">
-      <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
-        <span className="uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0]">
-          Scientific Disciplines
-        </span>
-        <span
-          className={
-            classification.basis === 'observed'
-              ? 'text-[#15803D] dark:text-[#4ADE80]'
-              : classification.basis === 'inferred'
-                ? 'text-[#B45309] dark:text-[#FCD34D]'
-                : 'text-[#64748B] dark:text-[#94A3B8]'
-          }
-        >
-          {provenance || (classification.basis === 'observed'
-            ? 'Observed source labels'
-            : classification.basis === 'inferred'
-              ? 'Inferred from text'
-              : 'Missing / Unclassified')}
-        </span>
-      </div>
-      <div className="flex h-2 w-full rounded-full overflow-hidden bg-[#E8E5DD] dark:bg-[#1E293B]">
-        {classification.mix.map((m) => (
-          <div
-            key={m.id}
-            style={{ width: `${Math.max(4, m.weight * 100)}%`, backgroundColor: m.color }}
-            title={`${m.label}: ${Math.round(m.weight * 100)}%`}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#334155] dark:text-[#CBD5E1]">
-        {classification.mix.map((m) => (
-          <span key={m.id} className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: m.color }} />
-            <span>{m.label}</span>
-            <span className="font-mono text-[10px] text-[#64748B] dark:text-[#8B9BB0] tabular-nums">
-              {Math.round(m.weight * 100)}%
-            </span>
+  const renderDisciplineMix = (
+    classification: DisciplineClassification,
+    provenance?: string,
+    profile?: AggregatedEntityProfile
+  ) => {
+    const prov = classification.provenance;
+    const provLabel =
+      provenance ||
+      (prov === 'source-reported'
+        ? 'Source-reported'
+        : prov === 'provisional'
+          ? 'Provisional (AI-inferred)'
+          : prov === 'ai-inferred'
+            ? 'AI-inferred'
+            : prov === 'unclassified'
+              ? 'Unclassified'
+              : classification.basis === 'observed'
+                ? 'Source-reported'
+                : classification.basis === 'inferred'
+                  ? 'AI-inferred'
+                  : 'Unclassified');
+
+    return (
+      <div className="py-2.5 border-y border-[#E2DFD7] dark:border-[#1E293B] space-y-2">
+        <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono">
+          <span className="uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0]">
+            Scientific Disciplines
           </span>
-        ))}
+          <span
+            className={
+              prov === 'source-reported' || (!prov && classification.basis === 'observed')
+                ? 'text-[#15803D] dark:text-[#4ADE80]'
+                : prov === 'provisional' || prov === 'ai-inferred' || classification.basis === 'inferred'
+                  ? 'text-[#B45309] dark:text-[#FCD34D]'
+                  : 'text-[#64748B] dark:text-[#94A3B8]'
+            }
+          >
+            {provLabel}
+          </span>
+        </div>
+        <div className="flex h-2 w-full rounded-full overflow-hidden bg-[#E8E5DD] dark:bg-[#1E293B]">
+          {classification.mix.map((m) => (
+            <div
+              key={m.id}
+              style={{ width: `${Math.max(4, m.weight * 100)}%`, backgroundColor: m.color }}
+              title={`${m.label}: ${Math.round(m.weight * 100)}%`}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#334155] dark:text-[#CBD5E1]">
+          {classification.mix.map((m) => (
+            <span key={m.id} className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-sm shrink-0" style={{ backgroundColor: m.color }} />
+              <span>{m.label}</span>
+              <span className="font-mono text-[10px] text-[#64748B] dark:text-[#8B9BB0] tabular-nums">
+                {Math.round(m.weight * 100)}%
+              </span>
+              {m.provenance && m.provenance !== 'source-reported' && m.provenance !== 'unclassified' && (
+                <span className="font-mono text-[9px] text-[#FCD34D]">(inferred)</span>
+              )}
+            </span>
+          ))}
+        </div>
+        {profile && (
+          <div className="text-[10px] font-mono text-[#64748B] dark:text-[#8B9BB0] space-y-0.5 pt-0.5">
+            <div>
+              {profile.connectedProjectCount} linked projects · {profile.sourceReportedCount} source-reported ·{' '}
+              {profile.inferredOrProvisionalCount} inferred · {profile.unclassifiedProjectCount} unclassified
+            </div>
+            <div>{profile.profileNote}</div>
+          </div>
+        )}
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderActionRow = () => {
     if (!itemId) return null;
@@ -502,7 +538,10 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                   <div className="text-[#94A3B8]">Original provider label: {p.sourceCategory || p.discipline || 'Not reported'}</div>
                 </div>
               )}
-              {renderDisciplineMix(classifyProjectDiscipline(p), projectDisciplineBasis(p))}
+              {renderDisciplineMix(
+                projectClassificationById?.get(p.id) || classifyProjectDiscipline(p),
+                projectDisciplineBasis(p, projectClassificationById?.get(p.id))
+              )}
 
               {entity.match && renderMatchPanel(entity.match)}
 
@@ -619,7 +658,14 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>Derived from public grant records, not a registered platform account. Identity is source-specific.</span>
               </div>
-              {renderDisciplineMix(classifyDisciplines([...s.disciplines, ...s.topics], s.name, s.id))}
+              {(() => {
+                const prof = entityProfileById?.get(s.id);
+                return renderDisciplineMix(
+                  prof?.classification || classifyDisciplines([...s.disciplines, ...s.topics], s.name, s.id),
+                  undefined,
+                  prof
+                );
+              })()}
               {entity.match && renderMatchPanel(entity.match)}
               {s.orgs.length > 0 && (
                 <div>
@@ -676,7 +722,14 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
                 {renderActionRow()}
               </div>
-              {renderDisciplineMix(classifyDisciplines([...f.disciplines, ...f.topics.slice(0, 6)], f.name, f.id))}
+              {(() => {
+                const prof = entityProfileById?.get(f.id);
+                return renderDisciplineMix(
+                  prof?.classification || classifyDisciplines([...f.disciplines, ...f.topics.slice(0, 6)], f.name, f.id),
+                  undefined,
+                  prof
+                );
+              })()}
               {entity.match && renderMatchPanel(entity.match)}
               {f.disciplines.length > 0 && (
                 <div>
@@ -721,7 +774,14 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
                 </div>
                 {renderActionRow()}
               </div>
-              {renderDisciplineMix(classifyDisciplines(o.disciplines, o.name, o.id))}
+              {(() => {
+                const prof = entityProfileById?.get(o.id);
+                return renderDisciplineMix(
+                  prof?.classification || classifyDisciplines(o.disciplines, o.name, o.id),
+                  undefined,
+                  prof
+                );
+              })()}
               {o.disciplines.length > 0 && (
                 <div>
                   <h3 className="text-xs font-mono uppercase text-[#64748B] dark:text-[#8B9BB0] mb-1">Disciplines</h3>
