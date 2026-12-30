@@ -19,7 +19,7 @@ import { clearExpansionCache, getCacheStorageEstimate } from './data/expansionCa
 import type { UniverseDisplayStats } from './data/universeLayout';
 import type { DisciplineClassification } from './data/disciplines';
 import {
-  probeClassificationSidecars,
+  setPackagedClassificationStatus,
   type AggregatedEntityProfile,
 } from './data/classificationEngine';
 import {
@@ -39,6 +39,7 @@ import { UniverseStage } from './components/UniverseStage';
 import { DataCoverageControl } from './components/DataCoverageControl';
 import { ClassificationControl } from './components/ClassificationControl';
 import { applyPhase2b, isClassificationMode, loadPhase2b, type ClassificationMode, type Phase2bIndex } from './data/phase2b';
+import { applyPhase2cd, loadPhase2cd, type Phase2cdIndex } from './data/phase2cd';
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
 
@@ -94,17 +95,19 @@ function CommonsApp() {
     try { const v = localStorage.getItem('aseh-classification-mode'); if (isClassificationMode(v)) return v; } catch {}
     return 'conservative';
   });
-  const [classificationIndex, setClassificationIndex] = useState<Phase2bIndex | null>(null);
+  const [classificationIndex, setClassificationIndex] = useState<Phase2bIndex | Phase2cdIndex | null>(null);
   const [classificationStatus, setClassificationStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const initClassification = useCallback(() => {
     setClassificationStatus('loading');
-    loadPhase2b().then(index => { setClassificationIndex(index); setClassificationStatus('ready'); })
+    loadPhase2cd().then(index => { setPackagedClassificationStatus(index.rows.size); return index as Phase2cdIndex | Phase2bIndex; })
+      .catch(() => { setPackagedClassificationStatus(0); return loadPhase2b(); })
+      .then(index => { setClassificationIndex(index); setClassificationStatus('ready'); })
       .catch(() => setClassificationStatus('error'));
   }, []);
   useEffect(() => { initClassification(); }, [initClassification]);
   useEffect(() => { try { localStorage.setItem('aseh-classification-mode', classificationMode); } catch {} }, [classificationMode]);
   const dataset = useMemo(() => rawDataset && classificationIndex
-    ? applyPhase2b(rawDataset, classificationIndex, classificationMode)
+    ? ('phase2cVersion' in classificationIndex.manifest ? applyPhase2cd(rawDataset, classificationIndex as Phase2cdIndex, classificationMode) : applyPhase2b(rawDataset, classificationIndex as Phase2bIndex, classificationMode))
     : rawDataset, [rawDataset, classificationIndex, classificationMode]);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
@@ -119,7 +122,7 @@ function CommonsApp() {
     persistentApi: true,
   });
   const [displayStats, setDisplayStats] = useState<UniverseDisplayStats | null>(null);
-  const [sidecarTick, setSidecarTick] = useState(0);
+  const sidecarTick = classificationIndex?.rows.size || 0;
   const [syncedClassifications, setSyncedClassifications] = useState<{
     projects: Map<string, DisciplineClassification>;
     entities: Map<string, AggregatedEntityProfile>;
@@ -265,15 +268,6 @@ function CommonsApp() {
 
   useEffect(() => {
     initData();
-    void probeClassificationSidecars('./classification/')
-      .then((status) => {
-        if (status.phase2cStatus === 'loaded' || status.phase2dStatus === 'loaded') {
-          setSidecarTick((t) => t + 1);
-        }
-      })
-      .catch(() => {
-        // Silent fallback to built-in Phase 2B classification
-      });
     return () => {
       abortRef.current?.abort();
     };
@@ -571,7 +565,7 @@ function CommonsApp() {
               onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
             />
             <ClassificationControl dataset={dataset} mode={classificationMode} onChange={setClassificationMode}
-              status={classificationStatus} onRetry={initClassification} />
+              status={classificationStatus} onRetry={initClassification} version={classificationIndex ? ('phase2cVersion' in classificationIndex.manifest ? 'Phase 2C + 2D CPU' : 'Phase 2B (fallback)') : 'ASEH'} />
             <div className="flex-1 min-h-0 relative">
             <UniverseStage
               dataset={dataset}
@@ -634,4 +628,5 @@ function CommonsApp() {
     </div>
   );
 }
+
 

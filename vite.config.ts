@@ -7,6 +7,10 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     base: './',
+    define: {
+      'import.meta.env.VITE_ASEH_BUILD_SHA': JSON.stringify(process.env.GITHUB_SHA || 'local-preview'),
+      'import.meta.env.VITE_ASEH_BUILD_AT': JSON.stringify(new Date().toISOString()),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -49,3 +53,4 @@ export default defineConfig(() => {
     },
   };
 });
+

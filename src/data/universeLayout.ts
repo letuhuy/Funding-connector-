@@ -1033,7 +1033,7 @@ export function buildUniverseLayout(dataset: AsehDataset, options?: UniverseLayo
 
   const hasPhase2bLoaded = dataset.projects.some((p) => p.phase2b !== undefined);
   const activeEngineVersion =
-    activeSidecar ? engineStatus.activeVersionLabel : hasPhase2bLoaded ? 'ASEH Phase 2B (0.2.2)' : engineStatus.activeVersionLabel;
+    engineStatus.activeEngine !== 'phase2b' || activeSidecar ? engineStatus.activeVersionLabel : hasPhase2bLoaded ? 'ASEH Phase 2B (0.2.2)' : engineStatus.activeVersionLabel;
 
   const diagnostics: UniverseDiagnostics = {
     loadedProjects: totalLoadedProjects,
@@ -1072,7 +1072,7 @@ export function buildUniverseLayout(dataset: AsehDataset, options?: UniverseLayo
     },
     classificationMode,
     activeEngineVersion,
-    sidecarDetail: hasPhase2bLoaded && !activeSidecar
+    sidecarDetail: hasPhase2bLoaded && !activeSidecar && engineStatus.activeEngine === 'phase2b'
       ? 'ASEH Phase 2B shards verified & active. No Phase 2C/2D sidecars supplied.'
       : engineStatus.sidecarDetail,
     phase2cStatus: engineStatus.phase2cStatus,
@@ -1204,3 +1204,4 @@ export function buildQuestionPositions(
     };
   });
 }
+

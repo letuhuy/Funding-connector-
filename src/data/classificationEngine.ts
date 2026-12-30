@@ -69,6 +69,18 @@ export function clearClassificationSidecar(): void {
   engineStatus = { ...BUILTIN_PHASE2B_STATUS };
 }
 
+// The compact checked Phase 2C/D index is applied to the derived project view,
+ // not installed as an unconditional sidecar that could bypass confidence settings.
+export function setPackagedClassificationStatus(records: number): void {
+  clearClassificationSidecar();
+  if (records > 0) engineStatus = {
+    activeEngine: 'phase2d', activeVersionLabel: 'ASEH Phase 2C + 2D CPU (0.4.0)',
+    phase2bStatus: 'fallback', phase2cStatus: 'loaded', phase2dStatus: 'loaded',
+    loadedSidecarRecords: records,
+    sidecarDetail: 'Verified joined Phase 2C and Phase 2D CPU shards; D model candidates are provisional and Exploratory only. Expert review pending.',
+  };
+}
+
 /**
  * Strictly validates an optional precomputed Phase 2C or Phase 2D classification sidecar payload.
  * Never fabricates missing entries or accepts malformed discipline identifiers.
@@ -325,26 +337,26 @@ export function classifyProject(
           : b === 'transfer' || b === 'tentative'
             ? 'provisional'
             : 'ai-inferred';
-      if (mode === 'source_only' && provenance !== 'source-reported') {
-        const unc = DISCIPLINE_BY_ID.get('unclassified')!;
-        return {
-          primaryId: 'unclassified',
-          primaryColor: unc.color,
-          subShade: unc.color,
-          basis: 'missing',
-          provenance: 'unclassified',
-          engine: 'phase2b',
-          mix: [{ id: 'unclassified', label: unc.label, color: unc.color, weight: 1, basis: 'observed', provenance: 'unclassified' }],
-          isMultidisciplinary: false,
-        };
-      }
       const cls = classifyProjectDiscipline(p);
-      return {
-        ...cls,
-        provenance,
-        engine: 'phase2b',
-        mix: cls.mix.map((m) => ({ ...m, provenance })),
-      };
+      if (mode === 'source_only' && provenance !== 'source-reported') {
+        const observed = cls.mix.filter(m=>m.provenance === 'source-reported').map(m=>({...m}));
+        if (observed.length) {
+          const total = observed.reduce((n,m)=>n+m.weight,0);
+          observed.forEach(m=>{m.weight/=total;});
+          const def = DISCIPLINE_BY_ID.get(observed[0].id)!;
+          return {...cls,primaryId:def.id,primaryColor:def.color,subShade:def.shades[0],basis:'observed',
+            provenance:'source-reported',mix:observed,isMultidisciplinary:observed.length>1};
+        }
+        const unc = DISCIPLINE_BY_ID.get('unclassified')!;
+        return {primaryId:'unclassified',primaryColor:unc.color,subShade:unc.color,basis:'missing',
+          provenance:'unclassified',engine:p.phase2b.engine || 'phase2b',
+          mix:[{id:'unclassified',label:unc.label,color:unc.color,weight:1,basis:'observed',provenance:'unclassified'}],isMultidisciplinary:false};
+      }
+      const mix = (mode === 'source_only' ? cls.mix.filter(m=>m.provenance === 'source-reported') : cls.mix)
+        .map(m=>({ ...m, provenance:m.provenance || provenance }));
+      const total = mix.reduce((n,m)=>n+m.weight,0) || 1;
+      mix.forEach(m=>{m.weight/=total;});
+      return { ...cls, provenance, engine:p.phase2b.engine || 'phase2b', mix, isMultidisciplinary:mix.length>1 };
     }
     // Explicitly null phase2b => honor source labels only without keyword guessing
     const cls = classifyProjectDiscipline(p);
@@ -486,7 +498,7 @@ export function aggregateEntityDisciplineProfile(
         subShade: primaryDef.shades[hashStr(entityId) % 3],
         basis: overallBasis,
         provenance: overallProv,
-        engine: activeSidecar?.phase || 'phase2b',
+        engine: engineStatus.activeEngine,
         mix,
         isMultidisciplinary: mix.length >= 2 && mix[1].weight >= 0.14,
       },
@@ -509,7 +521,7 @@ export function aggregateEntityDisciplineProfile(
       classification: {
         ...fb,
         provenance: normalizeProvenance(fb.basis),
-        engine: activeSidecar?.phase || 'phase2b',
+        engine: engineStatus.activeEngine,
       },
       connectedProjectCount: 0,
       classifiedProjectCount: 0,
@@ -531,7 +543,7 @@ export function aggregateEntityDisciplineProfile(
       subShade: unc.color,
       basis: 'missing',
       provenance: 'unclassified',
-      engine: activeSidecar?.phase || 'phase2b',
+      engine: engineStatus.activeEngine,
       mix: [{ id: 'unclassified', label: unc.label, color: unc.color, weight: 1, basis: 'observed', provenance: 'unclassified' }],
       isMultidisciplinary: false,
     },
@@ -641,3 +653,4 @@ export function selectStratifiedIndices<T>(
 
   return [...selected];
 }
+

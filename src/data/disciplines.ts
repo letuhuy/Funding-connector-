@@ -312,14 +312,30 @@ export function classifyProjectDiscipline(p: AsehProject): DisciplineClassificat
   const id = mapping[d.domain] || 'unclassified';
   const def = DISCIPLINE_BY_ID.get(id)!;
   const basis = d.basis === 'provider_crosswalk' || d.basis === 'source_relationship_crosswalk' ? 'observed' : 'inferred';
+  const provenance: DisciplineProvenance = basis === 'observed' ? 'source-reported' : d.basis === 'tentative' || d.basis === 'transfer' ? 'provisional' : 'ai-inferred';
+  const mix: DisciplineShare[] = [{ id, label: d.domain, color: def.color, weight: 1, basis, provenance }];
+  for (const sec of d.secondaryDomains || []) {
+    const sid = sec.domain === 'Life & Health' ? 'life_sciences' : mapping[sec.domain];
+    if (!sid || sid === 'unclassified' || mix.some(m => m.id === sid) || sec.domain === d.domain) continue;
+    const sd = DISCIPLINE_BY_ID.get(sid)!;
+    mix.push({ id: sid, label: sec.domain, color: sd.color, weight: sec.provenance === 'source-reported' ? 1 : (sec.score || 0.6),
+      basis: sec.provenance === 'source-reported' ? 'observed' : 'inferred', provenance: sec.provenance });
+  }
+  const total = mix.reduce((n,m)=>n+m.weight,0);
+  mix.forEach(m=>{m.weight/=total;});
   return { primaryId: id, primaryColor: def.color, subShade: def.shades[hashStr(d.subdiscipline || p.id) % 3], basis,
-    mix: [{ id, label: d.domain, color: def.color, weight: 1, basis }], isMultidisciplinary: false };
+    provenance, engine:d.engine || 'phase2b', mix, isMultidisciplinary: mix.length>1 };
 }
 export function projectDisciplineLabel(p: AsehProject, cls = classifyProjectDiscipline(p)): string {
+  if (cls.basis === 'missing') return 'Unclassified';
+  if (p.phase2b && cls.primaryId !== classifyProjectDiscipline(p).primaryId) return DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel;
   return p.phase2b ? [p.phase2b.domain, p.phase2b.subdiscipline && p.phase2b.subdiscipline + (p.phase2b.subdisciplineTentative ? ' (candidate)' : '')].filter(Boolean).join(' · ')
     : p.phase2b === undefined ? (p.discipline || DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel)
     : DISCIPLINE_BY_ID.get(cls.primaryId)!.shortLabel;
 }
 export function projectDisciplineBasis(p: AsehProject, cls = classifyProjectDiscipline(p)): string {
+  if (cls.basis === 'missing') return 'Unclassified';
+  if (cls.basis === 'observed' && p.phase2b && p.phase2b.basis !== 'provider_crosswalk' && p.phase2b.basis !== 'source_relationship_crosswalk') return 'Source topic mapped';
   return p.phase2b ? phase2bBasisLabel(p.phase2b) : cls.basis === 'observed' ? 'Observed source labels' : cls.basis === 'inferred' ? 'Inferred from title/text' : 'Unclassified';
 }
+

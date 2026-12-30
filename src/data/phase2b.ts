@@ -9,6 +9,8 @@ export interface Phase2bDecision {
   confidence: number | null;
   subdisciplineConfidence: number | null;
   subdisciplineTentative: boolean;
+  engine?: 'phase2c' | 'phase2d';
+  secondaryDomains?: Array<{ domain: string; provenance: 'source-reported' | 'provisional'; score?: number }>;
 }
 type Row = [string, number, number, number, number, number, number];
 interface FileEntry { path: string; provider: string; count: number; bytes: number; sha256: string; decodedBytes: number; decodedSha256: string }
@@ -112,3 +114,4 @@ export function loadPhase2b(): Promise<Phase2bIndex> {
   })().catch(err => { pending = null; throw err; });
   return pending;
 }
+

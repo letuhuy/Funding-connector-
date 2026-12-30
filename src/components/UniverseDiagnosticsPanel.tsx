@@ -206,6 +206,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
               <div className="uppercase tracking-wider text-[#7A8EA8]">
                 Classification Engine & Sidecars
               </div>
+              <div className="text-[#8EA2BF] break-all">Build: {import.meta.env.VITE_ASEH_BUILD_SHA?.slice(0,12) || 'preview'} · {import.meta.env.VITE_ASEH_BUILD_AT || 'unknown build time'}</div>
               <div className="flex justify-between">
                 <span className="text-[#9EB2CE]">Active engine</span>
                 <span className="text-[#F1F5F9] font-medium">{diagnostics.activeEngineVersion}</span>
@@ -238,3 +239,4 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
     </div>
   );
 };
+

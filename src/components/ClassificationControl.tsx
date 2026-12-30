@@ -1,9 +1,9 @@
 import type { AsehDataset } from '../types/commons';
 import { CLASSIFICATION_MODES, type ClassificationMode } from '../data/phase2b';
 
-export function ClassificationControl({ dataset, mode, onChange, status, onRetry }: {
+export function ClassificationControl({ dataset, mode, onChange, status, onRetry, version }: {
   dataset: AsehDataset; mode: ClassificationMode; onChange: (mode: ClassificationMode) => void;
-  status: 'loading' | 'ready' | 'error'; onRetry: () => void;
+  status: 'loading' | 'ready' | 'error'; onRetry: () => void; version: string;
 }) {
   const count = dataset.projects.reduce((n, p) => n + Number(!!p.phase2b), 0);
   const provisional = dataset.projects.reduce((n, p) => n + Number(p.phase2b?.basis === 'transfer' || p.phase2b?.basis === 'tentative'), 0);
@@ -17,12 +17,13 @@ export function ClassificationControl({ dataset, mode, onChange, status, onRetry
           {CLASSIFICATION_MODES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         <span className="text-[11px] text-[#9BB0CB]" role="status">
-          {status === 'loading' ? 'Loading ASEH Phase 2B labels…' : status === 'error' ? 'Phase 2B unavailable — original labels and keyword view retained.' :
-            `${count.toLocaleString()} / ${dataset.projects.length.toLocaleString()} loaded projects with Phase 2B labels${provisional ? ` · ${provisional.toLocaleString()} tentative / provisional` : ''}`}
+          {status === 'loading' ? 'Loading ASEH classification labels…' : status === 'error' ? 'Classification data unavailable — original labels and keyword view retained.' :
+            `${count.toLocaleString()} / ${dataset.projects.length.toLocaleString()} loaded projects with ${version} labels${provisional ? ` · ${provisional.toLocaleString()} tentative / provisional` : ''}`}
         </span>
         {status === 'error' && <button type="button" onClick={onRetry} className="text-xs underline text-[#D4AF37]">Retry</button>}
       </div>
-      {status === 'ready' && <p className="text-[10.5px] leading-tight text-[#8EA2BF] mt-1">{description} Scores measure mapped-label agreement, not verified scientific accuracy.</p>}
+      {status === 'ready' && <p className="text-[10.5px] leading-tight text-[#8EA2BF] mt-1">{description} {version.includes('2D') && mode === 'exploratory' ? 'Includes Phase 2D provisional tag candidates at ≥ 0.60; scores are not comparable across models. ' : ''}Scores measure mapped-label agreement, not verified scientific accuracy.</p>}
     </section>
   );
 }
+
