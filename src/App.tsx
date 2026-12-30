@@ -17,6 +17,11 @@ import {
 } from './data/progressiveCoverage';
 import { clearExpansionCache, getCacheStorageEstimate } from './data/expansionCache';
 import type { UniverseDisplayStats } from './data/universeLayout';
+import type { DisciplineClassification } from './data/disciplines';
+import {
+  probeClassificationSidecars,
+  type AggregatedEntityProfile,
+} from './data/classificationEngine';
 import {
   DEFAULT_SAVED_STATE,
   STARTER_LOCAL_QUESTIONS,
@@ -114,6 +119,11 @@ function CommonsApp() {
     persistentApi: true,
   });
   const [displayStats, setDisplayStats] = useState<UniverseDisplayStats | null>(null);
+  const [sidecarTick, setSidecarTick] = useState(0);
+  const [syncedClassifications, setSyncedClassifications] = useState<{
+    projects: Map<string, DisciplineClassification>;
+    entities: Map<string, AggregatedEntityProfile>;
+  }>({ projects: new Map(), entities: new Map() });
   const sessionRef = useRef<ProgressiveSession | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -255,10 +265,26 @@ function CommonsApp() {
 
   useEffect(() => {
     initData();
+    void probeClassificationSidecars('./classification/')
+      .then((status) => {
+        if (status.phase2cStatus === 'loaded' || status.phase2dStatus === 'loaded') {
+          setSidecarTick((t) => t + 1);
+        }
+      })
+      .catch(() => {
+        // Silent fallback to built-in Phase 2B classification
+      });
     return () => {
       abortRef.current?.abort();
     };
   }, [initData]);
+
+  const handleLayoutClassificationSync = useCallback(
+    (projects: Map<string, DisciplineClassification>, entities: Map<string, AggregatedEntityProfile>) => {
+      setSyncedClassifications({ projects, entities });
+    },
+    []
+  );
 
   const keepValidSelection = useCallback((next: AsehDataset, prev: SelectedEntity | null): SelectedEntity | null => {
     if (!prev) return null;
@@ -566,6 +592,8 @@ function CommonsApp() {
               reducedMotion={reducedMotion}
               onToggleReducedMotion={() => setReducedMotion((r) => !r)}
               onDisplayStatsChange={setDisplayStats}
+              sidecarTick={sidecarTick}
+              onClassificationSync={handleLayoutClassificationSync}
             />
             </div>
           </div>
@@ -594,6 +622,8 @@ function CommonsApp() {
         savedState={savedState}
         isDark={true}
         expandedOrgs={expandedOrgs}
+        projectClassificationById={syncedClassifications.projects}
+        entityProfileById={syncedClassifications.entities}
         onClose={() => setSelectedEntity(null)}
         onSetStatus={handleSetStatus}
         onSetReminder={handleSetReminder}

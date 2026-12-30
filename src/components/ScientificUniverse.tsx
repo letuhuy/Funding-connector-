@@ -11,6 +11,8 @@ import type {
   UserPerspective,
 } from '../types/commons';
 import {
+  buildPublicationObservedEdges,
+  type ObservedLinkBase,
   type UniverseLayout,
   type UniverseNodeKind,
   type UniverseNodeRecord,
@@ -86,6 +88,7 @@ interface ScientificUniverseProps {
   reducedMotion: boolean;
   isReturningFromNetwork?: boolean;
   onWebGLFallback?: () => void;
+  multidisciplinaryMode?: boolean;
 }
 
 // Pre-allocated math helpers (zero GC inside render loop)
@@ -173,6 +176,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   reducedMotion,
   isReturningFromNetwork,
   onWebGLFallback,
+  multidisciplinaryMode = false,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [hoveredNode, setHoveredNode] = useState<{
@@ -228,6 +232,8 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   nlRef.current = nlResult;
   const hideUnrelatedRef = useRef(searchHideUnrelated);
   hideUnrelatedRef.current = searchHideUnrelated;
+  const multiModeRef = useRef(multidisciplinaryMode);
+  multiModeRef.current = multidisciplinaryMode;
   const reducedMotionRef = useRef(reducedMotion);
   reducedMotionRef.current = reducedMotion;
   const sciProfileRef = useRef(scientistProfile);
@@ -630,6 +636,40 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     );
     scene.add(multiArcLines);
 
+    // Multidisciplinary bridge lines (solid = source-reported, dashed = provisional AI-inferred)
+    const solidBridges = layout.multiBridgeLines.filter((b) => b.provenance === 'source-reported');
+    const provBridges = layout.multiBridgeLines.filter((b) => b.provenance === 'provisional');
+    const buildBridgeSet = (bridges: typeof layout.multiBridgeLines, dashed: boolean) => {
+      const positions = new Float32Array(bridges.length * 6);
+      const basePositions = new Float32Array(bridges.length * 6);
+      const colors = new Float32Array(bridges.length * 6);
+      const tmp = new THREE.Color();
+      bridges.forEach((b, i) => {
+        const o = i * 6;
+        basePositions[o] = b.from.x; basePositions[o + 1] = b.from.y; basePositions[o + 2] = b.from.z;
+        basePositions[o + 3] = b.to.x; basePositions[o + 4] = b.to.y; basePositions[o + 5] = b.to.z;
+        positions[o] = b.from.x; positions[o + 1] = b.from.y; positions[o + 2] = b.from.z;
+        positions[o + 3] = b.to.x; positions[o + 4] = b.to.y; positions[o + 5] = b.to.z;
+        tmp.set(b.color);
+        colors[o] = tmp.r; colors[o + 1] = tmp.g; colors[o + 2] = tmp.b;
+        colors[o + 3] = tmp.r; colors[o + 4] = tmp.g; colors[o + 5] = tmp.b;
+      });
+      const geo = new THREE.BufferGeometry();
+      const posAttr = new THREE.BufferAttribute(positions, 3);
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ vertexColors: true, dashSize: 2.0, gapSize: 1.6, transparent: true, opacity: 0.22, depthWrite: false })
+        : new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
+      const lines = new THREE.LineSegments(geo, mat);
+      if (dashed && bridges.length > 0) lines.computeLineDistances();
+      lines.visible = false;
+      return { lines, posAttr, basePositions, bridges };
+    };
+    const solidBridgeSet = buildBridgeSet(solidBridges, false);
+    const provBridgeSet = buildBridgeSet(provBridges, true);
+    scene.add(solidBridgeSet.lines, provBridgeSet.lines);
+
     // Selection halo ring (persists across 2D <-> 3D transitions!)
     const selRingMesh = new THREE.Mesh(
       new THREE.TorusGeometry(1.85, 0.14, 12, 36),
@@ -676,41 +716,93 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     beaconGroup.visible = false;
     scene.add(beaconGroup);
 
-    // Observed relationship lines
-    const buildLineSegments = (pairs: Array<{ from: Vec3; to: Vec3; color: string; strength?: number }>, opacity: number) => {
+    // Observed relationship lines (solid, colored by connected project discipline, with clean endpoint filtering)
+    interface ObservedLineSet {
+      lines: THREE.LineSegments;
+      posAttr: THREE.BufferAttribute;
+      colAttr: THREE.BufferAttribute;
+      basePositions: Float32Array;
+      baseColors: Float32Array;
+      meta: Array<{
+        disciplineId: DisciplineId;
+        endpointIds: [string, string];
+        priority: boolean;
+      }>;
+    }
+
+    const buildLineSegments = (
+      pairs: Array<ObservedLinkBase & { strength?: number }>,
+      opacity: number
+    ): ObservedLineSet => {
       const positions = new Float32Array(pairs.length * 6);
+      const basePositions = new Float32Array(pairs.length * 6);
       const colors = new Float32Array(pairs.length * 6);
+      const baseColors = new Float32Array(pairs.length * 6);
+      const meta: ObservedLineSet['meta'] = [];
       const tmpC = new THREE.Color();
       pairs.forEach((p, i) => {
         const o = i * 6;
+        basePositions[o] = p.from.x; basePositions[o + 1] = p.from.y; basePositions[o + 2] = p.from.z;
+        basePositions[o + 3] = p.to.x; basePositions[o + 4] = p.to.y; basePositions[o + 5] = p.to.z;
         positions[o] = p.from.x; positions[o + 1] = p.from.y; positions[o + 2] = p.from.z;
         positions[o + 3] = p.to.x; positions[o + 4] = p.to.y; positions[o + 5] = p.to.z;
         tmpC.set(p.color);
-        const mult = p.strength ? 0.55 + p.strength * 0.55 : 0.85;
-        colors[o] = Math.min(1, tmpC.r * mult);
-        colors[o + 1] = Math.min(1, tmpC.g * mult);
-        colors[o + 2] = Math.min(1, tmpC.b * mult);
-        colors[o + 3] = Math.min(1, tmpC.r * 0.72);
-        colors[o + 4] = Math.min(1, tmpC.g * 0.72);
-        colors[o + 5] = Math.min(1, tmpC.b * 0.72);
+        const mult = p.strength ? 0.65 + p.strength * 0.42 : 0.92;
+        const r0 = Math.min(1, tmpC.r * mult);
+        const g0 = Math.min(1, tmpC.g * mult);
+        const b0 = Math.min(1, tmpC.b * mult);
+        const r1 = Math.min(1, tmpC.r * 0.78);
+        const g1 = Math.min(1, tmpC.g * 0.78);
+        const b1 = Math.min(1, tmpC.b * 0.78);
+        baseColors[o] = r0; baseColors[o + 1] = g0; baseColors[o + 2] = b0;
+        baseColors[o + 3] = r1; baseColors[o + 4] = g1; baseColors[o + 5] = b1;
+        colors[o] = r0; colors[o + 1] = g0; colors[o + 2] = b0;
+        colors[o + 3] = r1; colors[o + 4] = g1; colors[o + 5] = b1;
+        meta.push({
+          disciplineId: p.disciplineId,
+          endpointIds: p.endpointIds,
+          priority: !!p.priority,
+        });
       });
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-      return new THREE.LineSegments(
+      const posAttr = new THREE.BufferAttribute(positions, 3);
+      const colAttr = new THREE.BufferAttribute(colors, 3);
+      geo.setAttribute('position', posAttr);
+      geo.setAttribute('color', colAttr);
+      const lines = new THREE.LineSegments(
         geo,
         new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false })
       );
+      return { lines, posAttr, colAttr, basePositions, baseColors, meta };
     };
 
-    const fundingLines = buildLineSegments(layout.edges.funding, 0.16);
-    const scientistLines = buildLineSegments(layout.edges.scientist, 0);
-    scientistLines.visible = false;
-    const institutionLines = buildLineSegments(layout.edges.institution, 0);
-    institutionLines.visible = false;
-    const opportunityLines = buildLineSegments(layout.edges.opportunity, 0);
-    opportunityLines.visible = false;
+    const fundingSet = buildLineSegments(layout.edges.funding, 0.24);
+    const scientistSet = buildLineSegments(layout.edges.scientist, 0);
+    scientistSet.lines.visible = false;
+    const institutionSet = buildLineSegments(layout.edges.institution, 0);
+    institutionSet.lines.visible = false;
+    const opportunitySet = buildLineSegments(layout.edges.opportunity, 0);
+    opportunitySet.lines.visible = false;
+    let pubLineSet: ObservedLineSet | null = null;
+    const fundingLines = fundingSet.lines;
+    const scientistLines = scientistSet.lines;
+    const institutionLines = institutionSet.lines;
+    const opportunityLines = opportunitySet.lines;
     scene.add(fundingLines, scientistLines, institutionLines, opportunityLines);
+
+    const rebuildPubLines = (pubs: UniverseNodeRecord[]) => {
+      if (pubLineSet) {
+        scene.remove(pubLineSet.lines);
+        pubLineSet.lines.geometry.dispose();
+        (pubLineSet.lines.material as THREE.Material).dispose();
+        pubLineSet = null;
+      }
+      const pEdges = buildPublicationObservedEdges(pubs, layout);
+      if (pEdges.length > 0) {
+        pubLineSet = buildLineSegments(pEdges, 0.3);
+        scene.add(pubLineSet.lines);
+      }
+    };
 
     // Potential matchmaking dashed lines
     const matchGeo = new THREE.BufferGeometry();
@@ -826,6 +918,75 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
         subclusterOrbMesh.setColorAt(i, show ? subclusterBaseColors[i] : _dimSlate);
       });
       if (subclusterOrbMesh.instanceColor) subclusterOrbMesh.instanceColor.needsUpdate = true;
+
+      const filterNodeMap = new Map<string, UniverseNodeRecord>();
+      for (const r of layout.funders) filterNodeMap.set(r.id, r);
+      for (const r of layout.projects) filterNodeMap.set(r.id, r);
+      for (const r of layout.scientists) filterNodeMap.set(r.id, r);
+      for (const r of layout.institutions) filterNodeMap.set(r.id, r);
+      for (const r of layout.opportunities) filterNodeMap.set(r.id, r);
+
+      const filterObservedLineSet = (set: ObservedLineSet | null) => {
+        if (!set || set.meta.length === 0) return;
+        const posArr = set.posAttr.array as Float32Array;
+        const colArr = set.colAttr.array as Float32Array;
+        const hasFilter = !!disc || !!kind || !!nl;
+        for (let i = 0; i < set.meta.length; i++) {
+          const m = set.meta[i];
+          const o = i * 6;
+          const n0 = filterNodeMap.get(m.endpointIds[0]);
+          const n1 = filterNodeMap.get(m.endpointIds[1]);
+          const endHidden = (n0 ? isHidden(n0) : false) || (n1 ? isHidden(n1) : false);
+          if (hidden.has(m.disciplineId) || endHidden) {
+            // Collapse segment to zero length so NO dangling line can ever appear
+            posArr[o] = 0; posArr[o + 1] = 0; posArr[o + 2] = 0;
+            posArr[o + 3] = 0; posArr[o + 4] = 0; posArr[o + 5] = 0;
+            continue;
+          }
+          posArr[o] = set.basePositions[o]; posArr[o + 1] = set.basePositions[o + 1]; posArr[o + 2] = set.basePositions[o + 2];
+          posArr[o + 3] = set.basePositions[o + 3]; posArr[o + 4] = set.basePositions[o + 4]; posArr[o + 5] = set.basePositions[o + 5];
+
+          const discOk = !disc || m.disciplineId === disc;
+          const kindOk = !kind || n0?.kind === kind || n1?.kind === kind;
+          const nlOk = !nl || nl.directMatchIds.has(m.endpointIds[0]) || nl.directMatchIds.has(m.endpointIds[1]);
+          const active = !hasFilter || m.priority || (discOk && kindOk && nlOk);
+
+          if (active) {
+            colArr[o] = set.baseColors[o]; colArr[o + 1] = set.baseColors[o + 1]; colArr[o + 2] = set.baseColors[o + 2];
+            colArr[o + 3] = set.baseColors[o + 3]; colArr[o + 4] = set.baseColors[o + 4]; colArr[o + 5] = set.baseColors[o + 5];
+          } else {
+            colArr[o] = _dimSlate.r; colArr[o + 1] = _dimSlate.g; colArr[o + 2] = _dimSlate.b;
+            colArr[o + 3] = _dimSlate.r; colArr[o + 4] = _dimSlate.g; colArr[o + 5] = _dimSlate.b;
+          }
+        }
+        set.posAttr.needsUpdate = true;
+        set.colAttr.needsUpdate = true;
+      };
+
+      filterObservedLineSet(fundingSet);
+      filterObservedLineSet(scientistSet);
+      filterObservedLineSet(institutionSet);
+      filterObservedLineSet(opportunitySet);
+      filterObservedLineSet(pubLineSet);
+
+      const filterBridgeSet = (set: typeof solidBridgeSet) => {
+        if (!set.bridges.length) return;
+        const posArr = set.posAttr.array as Float32Array;
+        for (let i = 0; i < set.bridges.length; i++) {
+          const b = set.bridges[i];
+          const o = i * 6;
+          if (hidden.has(b.primaryDisciplineId) || hidden.has(b.secondaryDisciplineId)) {
+            posArr[o] = 0; posArr[o + 1] = 0; posArr[o + 2] = 0;
+            posArr[o + 3] = 0; posArr[o + 4] = 0; posArr[o + 5] = 0;
+          } else {
+            posArr[o] = set.basePositions[o]; posArr[o + 1] = set.basePositions[o + 1]; posArr[o + 2] = set.basePositions[o + 2];
+            posArr[o + 3] = set.basePositions[o + 3]; posArr[o + 4] = set.basePositions[o + 4]; posArr[o + 5] = set.basePositions[o + 5];
+          }
+        }
+        set.posAttr.needsUpdate = true;
+      };
+      filterBridgeSet(solidBridgeSet);
+      filterBridgeSet(provBridgeSet);
 
       let vc = 0;
       for (const seg of multiBaseColArr) {
@@ -1010,7 +1171,6 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       // Smooth LOD crossfade: zoomed out (> 118) emphasizes cluster/subcluster orbs; zooming in (< 66) expands individual projects
       const orbFactor = isClustered ? THREE.MathUtils.clamp((currentDist - 66) / 62, 0, 1) : 0;
       const projectLodOpacity = l.projects ? (isClustered ? THREE.MathUtils.lerp(0.94, 0.42, orbFactor) : 0.94) : 0;
-      const edgeLodOpacity = isClustered ? THREE.MathUtils.lerp(0.16, 0.065, orbFactor) : 0.16;
 
       dampOp(funderMat, l.funders ? 1 : 0, funderMesh);
       dampOp(funderGlowState, l.funders ? (nlRef.current ? 0.28 : 0.36) : 0, funderGlowPoints);
@@ -1031,13 +1191,20 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       dampOp(instMat, l.institutions ? 0.94 : 0, instMesh);
       dampOp(oppMat, l.opportunities ? 0.96 : 0, oppMesh);
 
+      const edgeLodOpacity = isClustered ? THREE.MathUtils.lerp(0.24, 0.1, orbFactor) : 0.24;
       const obsOn = l.observedLinks;
       dampOp(fundingLines.material as THREE.LineBasicMaterial, obsOn && l.funders && l.projects ? edgeLodOpacity : 0, fundingLines);
-      dampOp(scientistLines.material as THREE.LineBasicMaterial, obsOn && l.scientists ? 0.18 : 0, scientistLines);
-      dampOp(institutionLines.material as THREE.LineBasicMaterial, obsOn && l.institutions ? 0.14 : 0, institutionLines);
-      dampOp(opportunityLines.material as THREE.LineBasicMaterial, obsOn && l.opportunities ? 0.2 : 0, opportunityLines);
+      dampOp(scientistLines.material as THREE.LineBasicMaterial, obsOn && l.scientists ? 0.24 : 0, scientistLines);
+      dampOp(institutionLines.material as THREE.LineBasicMaterial, obsOn && l.institutions ? 0.2 : 0, institutionLines);
+      dampOp(opportunityLines.material as THREE.LineBasicMaterial, obsOn && l.opportunities && l.funders ? 0.28 : 0, opportunityLines);
+      if (pubLineSet) {
+        dampOp(pubLineSet.lines.material as THREE.LineBasicMaterial, obsOn && l.publications ? 0.34 : 0, pubLineSet.lines);
+      }
 
-      multiArcLines.visible = l.funders || l.projects || l.institutions;
+      const showMulti = multiModeRef.current;
+      solidBridgeSet.lines.visible = showMulti && solidBridgeSet.bridges.length > 0;
+      provBridgeSet.lines.visible = showMulti && provBridgeSet.bridges.length > 0;
+      multiArcLines.visible = (l.funders || l.projects || l.institutions || l.scientists) && (showMulti || l.funders);
       matchLines.visible = l.matchmakingLinks && (matchGeo.getAttribute('position')?.count || 0) > 0;
       matchAnchorGroup.visible = matchLines.visible;
       questionGroup.visible = l.questions;
@@ -1222,6 +1389,8 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
       },
       updatePublications: (pubs) => {
         rebuildGroup(pubGroup, pubs, true);
+        rebuildPubLines(pubs);
+        applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current, nlRef.current, hideUnrelatedRef.current);
         requestRender();
       },
       updateSelectionRing: (rec) => {
@@ -1283,6 +1452,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     // Hydrate initial shared state cleanly
     rebuildGroup(questionGroup, questionNodes, false);
     rebuildGroup(pubGroup, publicationNodes, true);
+    rebuildPubLines(publicationNodes);
     applyFilters(filterDiscRef.current, hiddenDiscRef.current, filterKindRef.current, nlRef.current, hideUnrelatedRef.current);
     updateMatchLines(matchmakingEdges);
     if (selectedEntityId) updateSelectionRing(nodeById.get(selectedEntityId) || null);
@@ -1309,7 +1479,7 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
   }, [layout, isReturningFromNetwork]);
 
   // Sync shared React state without resetting camera or losing selection
-  useEffect(() => { sceneApiRef.current?.requestRender(); }, [layers]);
+  useEffect(() => { sceneApiRef.current?.requestRender(); }, [layers, multidisciplinaryMode]);
   useEffect(() => { sceneApiRef.current?.applyFilters(filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated); }, [filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated]);
   useEffect(() => { sceneApiRef.current?.updateMatchLines(matchmakingEdges); }, [matchmakingEdges]);
   useEffect(() => { sceneApiRef.current?.updateQuestions(questionNodes); }, [questionNodes]);

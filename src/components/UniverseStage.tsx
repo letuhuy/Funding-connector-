@@ -18,6 +18,7 @@ import type {
   SelectedEntity,
 } from '../types/commons';
 import {
+  buildPublicationObservedEdges,
   buildQuestionPositions,
   buildUniverseLayout,
   type UniverseDisplayStats,
@@ -28,8 +29,13 @@ import {
 import {
   DISCIPLINE_BY_ID,
   classifyDisciplines,
+  type DisciplineClassification,
   type DisciplineId,
 } from '../data/disciplines';
+import type {
+  AggregatedEntityProfile,
+  ClassificationMode,
+} from '../data/classificationEngine';
 import {
   interpolateCompatibilityColor,
   matchFunderToProject,
@@ -55,6 +61,7 @@ import {
 import { UniverseFallback2D } from './UniverseFallback2D';
 import { UniverseTextView } from './UniverseTextView';
 import { UniverseLegend } from './UniverseLegend';
+import { UniverseDiagnosticsPanel } from './UniverseDiagnosticsPanel';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
 import type { SemanticDocument, SemanticHit } from '../data/semanticModel';
 
@@ -80,6 +87,11 @@ interface UniverseStageProps {
   reducedMotion: boolean;
   onToggleReducedMotion: () => void;
   onDisplayStatsChange?: (stats: UniverseDisplayStats) => void;
+  sidecarTick?: number;
+  onClassificationSync?: (
+    projects: Map<string, DisciplineClassification>,
+    entities: Map<string, AggregatedEntityProfile>
+  ) => void;
 }
 
 function getSelectedId(entity: SelectedEntity | null): string | null {
@@ -120,10 +132,35 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   reducedMotion,
   onToggleReducedMotion,
   onDisplayStatsChange,
+  sidecarTick = 0,
+  onClassificationSync,
 }) => {
   const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
   const maxRenderedProjects = isCompactViewport ? 2600 : 6500;
   const maxRenderedOrgs = isCompactViewport ? 1400 : 3500;
+
+  // Persisted Classification Mode & Multidisciplinary Overlay toggles
+  const [classificationMode, setClassificationMode] = useState<ClassificationMode>(() => {
+    try {
+      const saved = localStorage.getItem('aseh:classificationMode');
+      if (saved === 'source_only' || saved === 'phase2b_inferred') return saved;
+    } catch {}
+    return 'phase2b_inferred';
+  });
+  const [multidisciplinaryMode, setMultidisciplinaryMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aseh:multidisciplinaryMode') === 'true';
+    } catch {}
+    return false;
+  });
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+
+  useEffect(() => {
+    try { localStorage.setItem('aseh:classificationMode', classificationMode); } catch {}
+  }, [classificationMode]);
+  useEffect(() => {
+    try { localStorage.setItem('aseh:multidisciplinaryMode', String(multidisciplinaryMode)); } catch {}
+  }, [multidisciplinaryMode]);
 
   // Natural Language Search State (persisted seamlessly across coverage slider changes & all 3 views!)
   const [nlDraft, setNlDraft] = useState('');
@@ -132,12 +169,15 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   const [searchHideUnrelated, setSearchHideUnrelated] = useState(false);
   const [searchBarOpen, setSearchBarOpen] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [searchPriorityIds, setSearchPriorityIds] = useState<string[]>([]);
 
   const selectedEntityId = getSelectedId(selectedEntity);
   const priorityIds = useMemo(() => {
-    if (!selectedEntityId) return undefined;
-    return new Set<string>([selectedEntityId]);
-  }, [selectedEntityId]);
+    if (!selectedEntityId && searchPriorityIds.length === 0) return undefined;
+    const s = new Set<string>(searchPriorityIds);
+    if (selectedEntityId) s.add(selectedEntityId);
+    return s;
+  }, [selectedEntityId, searchPriorityIds]);
 
   const layout = useMemo(
     () =>
@@ -145,13 +185,17 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         maxRenderedProjects,
         maxRenderedOrgs,
         priorityIds,
+        classificationMode,
+        multidisciplinaryMode,
       }),
-    [dataset, maxRenderedProjects, maxRenderedOrgs, priorityIds]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dataset, maxRenderedProjects, maxRenderedOrgs, priorityIds, classificationMode, multidisciplinaryMode, sidecarTick]
   );
 
   useEffect(() => {
     onDisplayStatsChange?.(layout.displayStats);
-  }, [layout.displayStats, onDisplayStatsChange]);
+    onClassificationSync?.(layout.projectClassificationById, layout.entityProfileById);
+  }, [layout, onDisplayStatsChange, onClassificationSync]);
 
   const questionNodes = useMemo(
     () => buildQuestionPositions(localQuestions, layout.clusters),
@@ -180,6 +224,11 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       };
     });
   }, [livePublications]);
+
+  const renderedPubLinks = useMemo(
+    () => buildPublicationObservedEdges(publicationNodes, layout).length,
+    [publicationNodes, layout]
+  );
 
   const matchmakingEdges = useMemo<MatchmakingEdge[]>(() => {
     const out: MatchmakingEdge[] = [];
@@ -422,11 +471,15 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     setNlQuery(clean);
     setNlOverrides({});
     setShowSuggestions(false);
-    if (!clean) return;
+    if (!clean) {
+      setSearchPriorityIds([]);
+      return;
+    }
 
     // Auto-enable layers matching interpreted entity types so results are immediately visible!
     const preview = runUniverseNlSearch(clean, layout, dataset);
     if (preview) {
+      setSearchPriorityIds([...preview.directMatchIds].slice(0, 120));
       const kinds = preview.parsed.entityKinds;
       if ((kinds.includes('opportunity') || (!kinds.length && preview.matchCounts.opportunity)) && !layers.opportunities) onToggleLayer('opportunities');
       if (kinds.includes('scientist') && !layers.scientists) onToggleLayer('scientists');
@@ -437,6 +490,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         seqRef.current += 1;
         setFlyToCommand({ seq: seqRef.current, pos: preview.centroid });
       }
+    } else {
+      setSearchPriorityIds([]);
     }
   };
 
@@ -444,6 +499,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     setNlDraft('');
     setNlQuery('');
     setNlOverrides({});
+    setSearchPriorityIds([]);
     setFilterDiscipline(null);
     setHiddenDisciplines(new Set());
     setFilterKind(null);
@@ -585,6 +641,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             onLodChange={setLod}
             reducedMotion={reducedMotion}
             onWebGLFallback={() => onChangeMode('2d')}
+            multidisciplinaryMode={multidisciplinaryMode}
           />
         )}
         {mode === '2d' && (
@@ -606,6 +663,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             resetCommand={resetCommand}
             onSelectEntity={onSelectEntity}
             reducedMotion={reducedMotion}
+            multidisciplinaryMode={multidisciplinaryMode}
           />
         )}
         {mode === 'text' && (
@@ -620,6 +678,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             selectedEntityId={selectedEntityId}
             onSelectEntity={onSelectEntity}
             onLocateInMode={handleLocateInMode}
+            classificationMode={classificationMode}
+            multidisciplinaryMode={multidisciplinaryMode}
           />
         )}
       </div>
@@ -683,7 +743,12 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
 
         <UniverseLegend
           open={legendOpen}
-          onToggleOpen={() => setLegendOpen((o) => !o)}
+          onToggleOpen={() => {
+            setLegendOpen((o) => {
+              if (!o) setDiagnosticsOpen(false);
+              return !o;
+            });
+          }}
           mode={mode}
           layers={layers}
           onToggleLayer={onToggleLayer}
@@ -700,6 +765,22 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
           }}
           disciplineCounts={layout.disciplineCounts}
           classificationStats={layout.classificationStats}
+          classificationMode={classificationMode}
+          multidisciplinaryMode={multidisciplinaryMode}
+          provenanceBreakdown={layout.diagnostics.classificationBreakdown}
+          activeEngineVersion={layout.diagnostics.activeEngineVersion}
+        />
+
+        <UniverseDiagnosticsPanel
+          open={diagnosticsOpen}
+          onToggleOpen={() => {
+            setDiagnosticsOpen((o) => {
+              if (!o) setLegendOpen(false);
+              return !o;
+            });
+          }}
+          diagnostics={layout.diagnostics}
+          renderedPubLinks={renderedPubLinks}
         />
       </div>
 
@@ -930,6 +1011,51 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
                 }`}
               >
                 Potential matches
+              </button>
+            </div>
+
+            {/* Classification Mode & Multidisciplinary Overlay Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#1B2639]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[9.5px] uppercase tracking-wider text-[#7A8EA8]">
+                  Classification:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setClassificationMode('phase2b_inferred')}
+                  aria-pressed={classificationMode === 'phase2b_inferred'}
+                  className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                    classificationMode === 'phase2b_inferred'
+                      ? 'bg-[#172842] border-[#3B5275] text-white'
+                      : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
+                  }`}
+                >
+                  Source + Inferred ({layout.diagnostics.activeEngineVersion})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setClassificationMode('source_only')}
+                  aria-pressed={classificationMode === 'source_only'}
+                  className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                    classificationMode === 'source_only'
+                      ? 'bg-[#172842] border-[#3B5275] text-white'
+                      : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
+                  }`}
+                >
+                  Source-reported only
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMultidisciplinaryMode((v) => !v)}
+                aria-pressed={multidisciplinaryMode}
+                className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                  multidisciplinaryMode
+                    ? 'bg-[#2A2040] border-[#8B5CF6] text-[#DDD6FE]'
+                    : 'border-[#1E2B3E] text-[#788EA9] hover:text-[#CBD5E1]'
+                }`}
+              >
+                Multidisciplinary: {multidisciplinaryMode ? 'On' : 'Off'}
               </button>
             </div>
           </div>

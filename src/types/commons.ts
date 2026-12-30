@@ -121,6 +121,7 @@ export interface PublicationEntity {
   doi?: string;
   url?: string;
   concepts: string[];
+  linkedProjectIds?: string[];
   source: 'OpenAlex (CC0 live)';
   kind: 'publication';
 }

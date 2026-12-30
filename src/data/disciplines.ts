@@ -154,12 +154,19 @@ export const DISCIPLINE_BY_ID = new Map<DisciplineId, DisciplineDef>(
   DISCIPLINES.map((d) => [d.id, d])
 );
 
+export type DisciplineProvenance =
+  | 'source-reported'
+  | 'ai-inferred'
+  | 'provisional'
+  | 'unclassified';
+
 export interface DisciplineShare {
   id: DisciplineId;
   label: string;
   color: string;
   weight: number; // 0..1 normalized
   basis: 'observed' | 'inferred';
+  provenance?: DisciplineProvenance;
 }
 
 export interface DisciplineClassification {
@@ -167,8 +174,32 @@ export interface DisciplineClassification {
   primaryColor: string;
   subShade: string;
   basis: 'observed' | 'inferred' | 'missing';
+  provenance?: DisciplineProvenance;
+  engine?: 'phase2b' | 'phase2c' | 'phase2d';
   mix: DisciplineShare[];
   isMultidisciplinary: boolean;
+}
+
+/**
+ * Slightly lifts darker discipline hues so observed relationship lines stay legible
+ * against the deep #060A13 observatory background across every scientific discipline.
+ */
+export function getHighContrastEdgeColor(hex: string): string {
+  const map: Record<string, string> = {
+    '#2E7CF6': '#5B9EFF', // Physics & Astronomy — crisp sky blue
+    '#8B5CF6': '#A98BFF', // Computing & Math — luminous violet
+    '#7A8696': '#98A8BD', // Unclassified — cool legible slate
+    '#059669': '#34D399',
+    '#1D5ED6': '#60A5FA',
+    '#7C3AED': '#A78BFA',
+    '#B85D3B': '#E6997A',
+    '#658826': '#A3C65D',
+    '#B928CF': '#E879F9',
+    '#D94D3D': '#F88E82',
+    '#0D9488': '#2DD4BF',
+    '#D97706': '#FBBF24',
+  };
+  return map[hex.toUpperCase()] || hex;
 }
 
 function hashStr(s: string): number {

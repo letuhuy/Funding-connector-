@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SelectedEntity } from '../types/commons';
-import type {
-  UniverseLayout,
-  UniverseNodeKind,
-  UniverseNodeRecord,
-  Vec3,
+import {
+  buildPublicationObservedEdges,
+  type UniverseLayout,
+  type UniverseNodeKind,
+  type UniverseNodeRecord,
+  type Vec3,
 } from '../data/universeLayout';
 import type { DisciplineId } from '../data/disciplines';
 import type {
@@ -33,6 +34,7 @@ interface UniverseFallback2DProps {
   resetCommand: number;
   onSelectEntity: (e: SelectedEntity) => void;
   reducedMotion: boolean;
+  multidisciplinaryMode?: boolean;
 }
 
 /**
@@ -99,11 +101,25 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
   resetCommand,
   onSelectEntity,
   reducedMotion,
+  multidisciplinaryMode = false,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   const relaxedPos = useMemo(() => computeRelaxed2DPositions(layout), [layout]);
+  const nodeById = useMemo(() => {
+    const m = new Map<string, UniverseNodeRecord>();
+    for (const r of layout.funders) m.set(r.id, r);
+    for (const r of layout.projects) m.set(r.id, r);
+    for (const r of layout.scientists) m.set(r.id, r);
+    for (const r of layout.institutions) m.set(r.id, r);
+    for (const r of layout.opportunities) m.set(r.id, r);
+    return m;
+  }, [layout]);
+  const pubEdges = useMemo(
+    () => buildPublicationObservedEdges(publicationNodes, layout),
+    [publicationNodes, layout]
+  );
   const distToZoom = (d: number) => Math.max(1.8, Math.min(14, 520 / Math.max(24, d)));
 
   const [cam, setCam] = useState(() => ({
@@ -260,24 +276,114 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
       const isClustered2D = layout.displayStats.clusteredMode && !nlResult;
       const bubbleFade = isClustered2D ? Math.max(0, Math.min(1, (4.3 - cam.zoom) / 1.45)) : 0;
 
-      // 1. Observed relationship edges (throttled when zoomed out at high density)
-      if (layers.observedLinks && layers.funders && layers.projects) {
-        const maxEdges = isClustered2D && cam.zoom < 3.4 ? 1100 : 2200;
-        ctx.lineWidth = Math.max(0.5, Math.min(1.2, cam.zoom * 0.2));
-        for (const e of layout.edges.funding.slice(0, maxEdges)) {
-          const a = toScreen(e.funderId, e.from);
-          const b = toScreen(e.projectId, e.to);
-          if ((a.sx < -40 && b.sx < -40) || (a.sx > w + 40 && b.sx > w + 40)) continue;
-          ctx.strokeStyle =
-            filterDiscipline || hiddenDisciplines.size > 0
-              ? 'rgba(148,163,184,0.08)'
-              : bubbleFade > 0.4
-                ? `${e.color}1C`
-                : `${e.color}30`;
-          ctx.beginPath();
-          ctx.moveTo(a.sx, a.sy);
-          ctx.lineTo(b.sx, b.sy);
-          ctx.stroke();
+      // 1. Observed relationship edges (ALL stratified layers — zero sequential slicing!)
+      // Colored by connected project's scientific discipline with clean endpoint filtering.
+      if (layers.observedLinks) {
+        const isEdgeEndpointHidden = (id: string) => {
+          const n = nodeById.get(id);
+          return n ? isHidden(n) : false;
+        };
+        const edgeMatchesFilter = (disciplineId: DisciplineId, ids: [string, string]) => {
+          if (hiddenDisciplines.has(disciplineId)) return false;
+          if (isEdgeEndpointHidden(ids[0]) || isEdgeEndpointHidden(ids[1])) return false;
+          return true;
+        };
+        const edgeIsHighlighted = (disciplineId: DisciplineId, ids: [string, string]) => {
+          const discOk = !filterDiscipline || disciplineId === filterDiscipline;
+          const kindOk =
+            !filterKind ||
+            nodeById.get(ids[0])?.kind === filterKind ||
+            nodeById.get(ids[1])?.kind === filterKind;
+          const nlOk = !nlResult || nlResult.directMatchIds.has(ids[0]) || nlResult.directMatchIds.has(ids[1]);
+          return discOk && kindOk && nlOk;
+        };
+        const drawObservedSet = (
+          edges: Array<{ from: Vec3; to: Vec3; color: string; disciplineId: DisciplineId; endpointIds: [string, string]; priority?: boolean }>,
+          baseAlpha: number,
+          dimAlpha: number,
+          hiAlpha: number,
+          widthMult: number
+        ) => {
+          if (edges.length === 0) return;
+          const hasActiveFilter = !!filterDiscipline || !!filterKind || !!nlResult;
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.lineWidth = Math.max(0.55, Math.min(1.4, cam.zoom * widthMult));
+          for (const e of edges) {
+            if (!edgeMatchesFilter(e.disciplineId, e.endpointIds)) continue;
+            const a = toScreen(e.endpointIds[0], e.from);
+            const b = toScreen(e.endpointIds[1], e.to);
+            if ((a.sx < -48 && b.sx < -48) || (a.sx > w + 48 && b.sx > w + 48) || (a.sy < -48 && b.sy < -48) || (a.sy > h + 48 && b.sy > h + 48)) {
+              continue;
+            }
+            const hi = e.priority || edgeIsHighlighted(e.disciplineId, e.endpointIds);
+            ctx.globalAlpha = hasActiveFilter ? (hi ? hiAlpha : dimAlpha) : baseAlpha;
+            ctx.strokeStyle = hasActiveFilter && !hi ? '#475569' : e.color;
+            ctx.beginPath();
+            ctx.moveTo(a.sx, a.sy);
+            ctx.lineTo(b.sx, b.sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+
+        const baseEdgeAlpha = bubbleFade > 0.4 ? 0.16 : 0.28;
+        if (layers.funders && layers.projects) {
+          drawObservedSet(layout.edges.funding, baseEdgeAlpha, 0.04, 0.52, 0.22);
+        }
+        if (layers.scientists) {
+          drawObservedSet(layout.edges.scientist, 0.26, 0.04, 0.5, 0.2);
+        }
+        if (layers.institutions) {
+          drawObservedSet(layout.edges.institution, 0.22, 0.03, 0.46, 0.18);
+        }
+        if (layers.opportunities && layers.funders) {
+          drawObservedSet(layout.edges.opportunity, 0.34, 0.05, 0.62, 0.22);
+        }
+        if (layers.publications && pubEdges.length > 0) {
+          drawObservedSet(pubEdges, 0.38, 0.06, 0.65, 0.24);
+        }
+      }
+
+      // 1.5 Multidisciplinary bridge lines (solid = source-reported, dashed = provisional AI-inferred)
+      if (multidisciplinaryMode && layout.multiBridgeLines.length > 0) {
+        const solidBridges = layout.multiBridgeLines.filter(
+          (b) => b.provenance === 'source-reported' && !hiddenDisciplines.has(b.primaryDisciplineId) && !hiddenDisciplines.has(b.secondaryDisciplineId)
+        );
+        const provBridges = layout.multiBridgeLines.filter(
+          (b) => b.provenance === 'provisional' && !hiddenDisciplines.has(b.primaryDisciplineId) && !hiddenDisciplines.has(b.secondaryDisciplineId)
+        );
+        if (solidBridges.length > 0) {
+          ctx.save();
+          ctx.setLineDash([]);
+          ctx.lineWidth = Math.max(0.7, Math.min(1.4, cam.zoom * 0.22));
+          ctx.globalAlpha = 0.26;
+          for (const b of solidBridges) {
+            const p1 = worldToScreen(b.from);
+            const p2 = worldToScreen(b.to);
+            ctx.strokeStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(p1.sx, p1.sy);
+            ctx.lineTo(p2.sx, p2.sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        if (provBridges.length > 0) {
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = Math.max(0.6, Math.min(1.2, cam.zoom * 0.18));
+          ctx.globalAlpha = 0.2;
+          for (const b of provBridges) {
+            const p1 = worldToScreen(b.from);
+            const p2 = worldToScreen(b.to);
+            ctx.strokeStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(p1.sx, p1.sy);
+            ctx.lineTo(p2.sx, p2.sy);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
       }
 
@@ -341,10 +447,24 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           const { sx, sy } = toScreen(p.id, p.pos);
           if (sx < -12 || sx > w + 12 || sy < -12 || sy > h + 12) continue;
           const r = Math.max(1.7, Math.min(9, p.size * cam.zoom * 0.72));
-          ctx.fillStyle = isHighlighted(p) ? p.classification.subShade : '#162131';
+          const on = isHighlighted(p);
+          ctx.fillStyle = on ? p.classification.subShade : '#162131';
           ctx.beginPath();
           ctx.arc(sx, sy, r, 0, Math.PI * 2);
           ctx.fill();
+          if (multidisciplinaryMode && on && p.classification.isMultidisciplinary && r >= 2.6) {
+            let ang = -Math.PI / 2;
+            const ringR = r * 1.48;
+            ctx.lineWidth = 1.1;
+            for (const share of p.classification.mix) {
+              const span = share.weight * Math.PI * 2;
+              ctx.strokeStyle = share.color;
+              ctx.beginPath();
+              ctx.arc(sx, sy, ringR, ang + 0.05, ang + span - 0.05);
+              ctx.stroke();
+              ang += span;
+            }
+          }
         }
         ctx.restore();
       }
@@ -356,7 +476,21 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           const { sx, sy } = toScreen(s.id, s.pos);
           if (sx < -14 || sx > w + 14 || sy < -14 || sy > h + 14) continue;
           const r = Math.max(2.1, Math.min(11, s.size * cam.zoom * 0.95));
-          ctx.fillStyle = isHighlighted(s) ? s.classification.subShade : '#162131';
+          const on = isHighlighted(s);
+          if (multidisciplinaryMode && on && s.classification.isMultidisciplinary && r >= 3) {
+            let ang = -Math.PI / 2;
+            const ringR = r * 1.55;
+            ctx.lineWidth = 1.25;
+            for (const share of s.classification.mix) {
+              const span = share.weight * Math.PI * 2;
+              ctx.strokeStyle = share.color;
+              ctx.beginPath();
+              ctx.arc(sx, sy, ringR, ang + 0.05, ang + span - 0.05);
+              ctx.stroke();
+              ang += span;
+            }
+          }
+          ctx.fillStyle = on ? s.classification.subShade : '#162131';
           ctx.beginPath();
           ctx.arc(sx, sy - r * 0.65, r * 0.45, 0, Math.PI * 2);
           ctx.fill();
@@ -373,7 +507,21 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           const { sx, sy } = toScreen(o.id, o.pos);
           if (sx < -16 || sx > w + 16 || sy < -16 || sy > h + 16) continue;
           const sz = Math.max(3.6, Math.min(16, o.size * cam.zoom * 1.2));
-          ctx.fillStyle = isHighlighted(o) ? o.classification.subShade : '#162131';
+          const on = isHighlighted(o);
+          if (multidisciplinaryMode && on && o.classification.isMultidisciplinary && sz >= 5) {
+            let ang = -Math.PI / 2;
+            const ringR = sz * 0.85;
+            ctx.lineWidth = 1.25;
+            for (const share of o.classification.mix) {
+              const span = share.weight * Math.PI * 2;
+              ctx.strokeStyle = share.color;
+              ctx.beginPath();
+              ctx.arc(sx, sy, ringR, ang + 0.05, ang + span - 0.05);
+              ctx.stroke();
+              ang += span;
+            }
+          }
+          ctx.fillStyle = on ? o.classification.subShade : '#162131';
           ctx.strokeStyle = 'rgba(255,255,255,0.28)';
           ctx.lineWidth = 0.7;
           ctx.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
@@ -522,7 +670,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
     const ro = new ResizeObserver(draw);
     ro.observe(container);
     return () => ro.disconnect();
-  }, [cam, layers, layout, relaxedPos, questionNodes, publicationNodes, matchmakingEdges, filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated, selectedEntityId]);
+  }, [cam, layers, layout, relaxedPos, nodeById, pubEdges, questionNodes, publicationNodes, matchmakingEdges, filterDiscipline, hiddenDisciplines, filterKind, nlResult, searchHideUnrelated, selectedEntityId, multidisciplinaryMode]);
 
   const pickAt = (clientX: number, clientY: number): UniverseNodeRecord | null => {
     const canvas = canvasRef.current;
