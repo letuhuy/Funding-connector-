@@ -529,11 +529,14 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
               {p.sourceCategory && <div className="text-xs text-[#94A3B8]">Source study section / call code: {p.sourceCategory} (not a discipline)</div>}
               {p.phase2b && (
                 <div className="rounded-md border border-[#33465E] px-3 py-2 space-y-1 text-xs">
-                  <div className="font-medium">ASEH Phase 2B: {p.phase2b.domain}</div>
+                  <div className="font-medium">ASEH {p.phase2b.engine === 'phase2g' ? 'Phase 2G' : p.phase2b.engine === 'phase2d' ? 'Phase 2D' : p.phase2b.engine === 'phase2c' ? 'Phase 2C' : 'Phase 2B'}: {p.phase2b.domain}</div>
                   {p.phase2b.subdiscipline && <div>{p.phase2b.subdiscipline}{p.phase2b.subdisciplineTentative ? ' (candidate)' : ''}</div>}
                   <div className="text-[#A9B9CD]">{projectDisciplineBasis(p)}{p.phase2b.confidence !== null ? ` · ${(p.phase2b.confidence * 100).toFixed(1)}% mapped-label score` : ''}</div>
                   {p.phase2b.basis === 'transfer' && <div className="text-[#FCD34D]">Provider-specific validation unavailable; provisional.</div>}
-                  {p.phase2b.basis === 'tentative' && <div className="text-[#FCD34D]">Below conservative acceptance; tentative.</div>}
+                  {p.phase2b.basis === 'tentative' && p.phase2b.engine !== 'phase2g' && <div className="text-[#FCD34D]">Below conservative acceptance; tentative.</div>}
+                  {p.phase2b.evidence?.kind === 'provider_taxonomy' && <div className="text-[#A9B9CD]">CORDIS EuroSciVoc taxonomy: may be text-mined, not an expert-verified discipline. Provider validation flag: {p.phase2b.evidence.providerValidationFlag} (scope unspecified).{p.phase2b.evidence.primaryTie ? ' Multiple primary tags tied; display primary chosen deterministically.' : ''}</div>}
+                  {p.phase2b.evidence?.kind === 'provisional_evidence' && <div className="text-[#FCD34D]">Evidence-supported model candidate, Exploratory only. No calibrated probability or independent expert validation.</div>}
+                  {p.phase2b.engine === 'phase2g' && !!p.phase2b.secondaryDomains?.length && <div className="text-[#A9B9CD]">Additional domains: {p.phase2b.secondaryDomains.map(d=>d.domain+' ('+(d.provenance==='provisional'?'provisional':'provider taxonomy')+')').join(', ')}. Equal display shares, not funding allocation or confidence.</div>}
                   {p.phase2b.subdisciplineConfidence !== null && <div className="text-[#A9B9CD]">Subdiscipline score: {(p.phase2b.subdisciplineConfidence * 100).toFixed(1)}%</div>}
                   <div className="text-[#94A3B8]">Original provider label: {p.sourceCategory || p.discipline || 'Not reported'}</div>
                 </div>

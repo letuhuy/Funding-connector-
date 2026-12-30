@@ -282,7 +282,9 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                 </span>
               </div>
               <div className="pt-1 border-t border-[#172133] space-y-0.5 text-[9.5px] text-[#8EA2BF]">
-                <div>Solid = observed · Dashed = inferred / provisional</div>
+                <div>Solid relationships = observed · Dashed matches = inferred</div>
+                <div>Discipline bridges: solid = source/provider taxonomy; dashed = provisional</div>
+                <div>Colors can be inferred even on observed links. Provider taxonomy may be text-mined.</div>
                 <div>Node shape = entity type · Color = discipline</div>
                 <div>Compatibility: green strong · amber moderate · red weak</div>
               </div>
@@ -296,7 +298,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                 </div>
               )}
               <div>
-                Source-reported:{' '}
+                Source / provider-mapped:{' '}
                 {(provenanceBreakdown?.sourceReported ?? classificationStats.observedProjects).toLocaleString('en-US')}
               </div>
               <div>

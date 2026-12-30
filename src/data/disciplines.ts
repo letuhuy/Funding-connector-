@@ -175,7 +175,7 @@ export interface DisciplineClassification {
   subShade: string;
   basis: 'observed' | 'inferred' | 'missing';
   provenance?: DisciplineProvenance;
-  engine?: 'phase2b' | 'phase2c' | 'phase2d';
+  engine?: 'phase2b' | 'phase2c' | 'phase2d' | 'phase2g';
   mix: DisciplineShare[];
   isMultidisciplinary: boolean;
 }
@@ -318,7 +318,7 @@ export function classifyProjectDiscipline(p: AsehProject): DisciplineClassificat
     const sid = sec.domain === 'Life & Health' ? 'life_sciences' : mapping[sec.domain];
     if (!sid || sid === 'unclassified' || mix.some(m => m.id === sid) || sec.domain === d.domain) continue;
     const sd = DISCIPLINE_BY_ID.get(sid)!;
-    mix.push({ id: sid, label: sec.domain, color: sd.color, weight: sec.provenance === 'source-reported' ? 1 : (sec.score || 0.6),
+    mix.push({ id: sid, label: sec.domain, color: sd.color, weight: d.engine === 'phase2g' || sec.provenance === 'source-reported' ? 1 : (sec.score || 0.6),
       basis: sec.provenance === 'source-reported' ? 'observed' : 'inferred', provenance: sec.provenance });
   }
   const total = mix.reduce((n,m)=>n+m.weight,0);

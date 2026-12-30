@@ -14,7 +14,7 @@ export type RelationshipProvenance = 'observed' | 'inferred';
 
 export type ClassificationMode = 'phase2b_inferred' | 'source_only';
 
-export type ClassificationEngineId = 'phase2b' | 'phase2c' | 'phase2d';
+export type ClassificationEngineId = 'phase2b' | 'phase2c' | 'phase2d' | 'phase2g';
 
 export interface ClassificationSidecarRecord {
   primaryId: DisciplineId;
@@ -38,6 +38,7 @@ export interface ClassificationEngineStatus {
   phase2dStatus: 'loaded' | 'not_supplied' | 'invalid';
   sidecarDetail: string;
   loadedSidecarRecords: number;
+  phase2gStatus?: 'loaded' | 'invalid' | 'not_supplied';
 }
 
 const VALID_DISCIPLINE_IDS = new Set<string>(DISCIPLINES.map((d) => d.id));
@@ -71,13 +72,14 @@ export function clearClassificationSidecar(): void {
 
 // The compact checked Phase 2C/D index is applied to the derived project view,
  // not installed as an unconditional sidecar that could bypass confidence settings.
-export function setPackagedClassificationStatus(records: number): void {
+export function setPackagedClassificationStatus(records: number, gStatus: 'loaded' | 'invalid' | 'not_supplied' = 'not_supplied'): void {
   clearClassificationSidecar();
   if (records > 0) engineStatus = {
-    activeEngine: 'phase2d', activeVersionLabel: 'ASEH Phase 2C + 2D CPU (0.4.0)',
+    activeEngine: gStatus === 'loaded' ? 'phase2g' : 'phase2d', activeVersionLabel: gStatus === 'loaded' ? 'ASEH Phase 2H · C/D/G' : 'ASEH Phase 2C + 2D CPU (0.4.0)',
+    phase2gStatus: gStatus,
     phase2bStatus: 'fallback', phase2cStatus: 'loaded', phase2dStatus: 'loaded',
     loadedSidecarRecords: records,
-    sidecarDetail: 'Verified joined Phase 2C and Phase 2D CPU shards; D model candidates are provisional and Exploratory only. Expert review pending.',
+    sidecarDetail: gStatus === 'loaded' ? 'Verified Phase 2C/D + exact 74,700 residual Phase 2G records. Provider taxonomy in Balanced; evidence candidates in Exploratory only. No expert validation or probabilities.' : 'Verified Phase 2C/D. Phase 2G not active; prior classifications retained.',
   };
 }
 

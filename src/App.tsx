@@ -40,6 +40,8 @@ import { DataCoverageControl } from './components/DataCoverageControl';
 import { ClassificationControl } from './components/ClassificationControl';
 import { applyPhase2b, isClassificationMode, loadPhase2b, type ClassificationMode, type Phase2bIndex } from './data/phase2b';
 import { applyPhase2cd, loadPhase2cd, type Phase2cdIndex } from './data/phase2cd';
+import { applyPhase2g, loadPhase2g, type Phase2gIndex } from './data/phase2g';
+type JoinedPhase2Index = Phase2cdIndex & { phase2g?: Phase2gIndex };
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
 
@@ -95,11 +97,14 @@ function CommonsApp() {
     try { const v = localStorage.getItem('aseh-classification-mode'); if (isClassificationMode(v)) return v; } catch {}
     return 'conservative';
   });
-  const [classificationIndex, setClassificationIndex] = useState<Phase2bIndex | Phase2cdIndex | null>(null);
+  const [classificationIndex, setClassificationIndex] = useState<Phase2bIndex | JoinedPhase2Index | null>(null);
   const [classificationStatus, setClassificationStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const initClassification = useCallback(() => {
     setClassificationStatus('loading');
-    loadPhase2cd().then(index => { setPackagedClassificationStatus(index.rows.size); return index as Phase2cdIndex | Phase2bIndex; })
+    loadPhase2cd().then(async index => {
+      try { const phase2g = await loadPhase2g(index); setPackagedClassificationStatus(index.rows.size, 'loaded'); return {...index, phase2g} as JoinedPhase2Index; }
+      catch (e) { console.warn('Phase 2G unavailable; retaining C/D labels', e); setPackagedClassificationStatus(index.rows.size, 'invalid'); return index as JoinedPhase2Index; }
+    })
       .catch(() => { setPackagedClassificationStatus(0); return loadPhase2b(); })
       .then(index => { setClassificationIndex(index); setClassificationStatus('ready'); })
       .catch(() => setClassificationStatus('error'));
@@ -107,7 +112,7 @@ function CommonsApp() {
   useEffect(() => { initClassification(); }, [initClassification]);
   useEffect(() => { try { localStorage.setItem('aseh-classification-mode', classificationMode); } catch {} }, [classificationMode]);
   const dataset = useMemo(() => rawDataset && classificationIndex
-    ? ('phase2cVersion' in classificationIndex.manifest ? applyPhase2cd(rawDataset, classificationIndex as Phase2cdIndex, classificationMode) : applyPhase2b(rawDataset, classificationIndex as Phase2bIndex, classificationMode))
+    ? ('phase2cVersion' in classificationIndex.manifest ? ((classificationIndex as JoinedPhase2Index).phase2g ? applyPhase2g(rawDataset, classificationIndex as Phase2cdIndex, (classificationIndex as JoinedPhase2Index).phase2g!, classificationMode) : applyPhase2cd(rawDataset, classificationIndex as Phase2cdIndex, classificationMode)) : applyPhase2b(rawDataset, classificationIndex as Phase2bIndex, classificationMode))
     : rawDataset, [rawDataset, classificationIndex, classificationMode]);
   const [loadProgress, setLoadProgress] = useState(0);
   const [loadLabel, setLoadLabel] = useState('Initializing Analogue Scientific Commons…');
@@ -565,7 +570,7 @@ function CommonsApp() {
               onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
             />
             <ClassificationControl dataset={dataset} mode={classificationMode} onChange={setClassificationMode}
-              status={classificationStatus} onRetry={initClassification} version={classificationIndex ? ('phase2cVersion' in classificationIndex.manifest ? 'Phase 2C + 2D CPU' : 'Phase 2B (fallback)') : 'ASEH'} />
+              status={classificationStatus} onRetry={initClassification} version={classificationIndex ? ('phase2cVersion' in classificationIndex.manifest ? ((classificationIndex as JoinedPhase2Index).phase2g ? 'Phase 2H (C/D/G)' : 'Phase 2C + 2D CPU (2G unavailable)') : 'Phase 2B (fallback)') : 'ASEH'} />
             <div className="flex-1 min-h-0 relative">
             <UniverseStage
               dataset={dataset}

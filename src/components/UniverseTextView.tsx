@@ -582,7 +582,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
                                   className="inline-flex items-center gap-1 px-1 py-0.5 rounded bg-[#0F1929] border border-[#243248] text-[9px] font-mono text-[#CBD5E1]"
                                 >
                                   <span className="w-1.5 h-1.5 rounded-sm" style={{ backgroundColor: m.color }} />
-                                  {m.label} {Math.round(m.weight * 100)}%
+                                  {m.label} {Math.round(m.weight * 100)}%{row.record.entity.kind === 'project' && row.record.entity.item.phase2b?.engine === 'phase2g' ? (m.provenance === 'provisional' ? ' · provisional' : ' · taxonomy') : ''}
                                 </span>
                               ))}
                             </div>

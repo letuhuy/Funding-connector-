@@ -214,7 +214,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
               <div className="flex justify-between">
                 <span className="text-[#9EB2CE]">Mode</span>
                 <span className="text-[#CBD5E1]">
-                  {diagnostics.classificationMode === 'source_only' ? 'Source-reported only' : 'Inferred + source'}
+                  {diagnostics.classificationMode === 'source_only' ? 'Source and provider taxonomy only' : 'Inferred + source'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -228,6 +228,10 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
                 <span className={statusColor(diagnostics.phase2dStatus)}>
                   {statusLabel(diagnostics.phase2dStatus)}
                 </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#9EB2CE]">Phase 2G evidence sidecar</span>
+                <span className={statusColor(diagnostics.phase2gStatus || 'not_supplied')}>{statusLabel(diagnostics.phase2gStatus || 'not_supplied')}</span>
               </div>
               <div className="text-[9px] text-[#6E829E] leading-snug pt-0.5">
                 {diagnostics.sidecarDetail}

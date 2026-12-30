@@ -9,7 +9,8 @@ export interface Phase2bDecision {
   confidence: number | null;
   subdisciplineConfidence: number | null;
   subdisciplineTentative: boolean;
-  engine?: 'phase2c' | 'phase2d';
+  engine?: 'phase2c' | 'phase2d' | 'phase2g';
+  evidence?: {kind: 'provider_taxonomy'; providerValidationFlag: 'true' | 'false' | 'unknown'; primaryTie: boolean} | {kind: 'provisional_evidence'};
   secondaryDomains?: Array<{ domain: string; provenance: 'source-reported' | 'provisional'; score?: number }>;
 }
 type Row = [string, number, number, number, number, number, number];
@@ -45,6 +46,8 @@ export function selectPhase2b(index: Phase2bIndex, project: Pick<AsehProject, 'i
 }
 
 export function phase2bBasisLabel(decision: Phase2bDecision): string {
+  if (decision.evidence?.kind === 'provider_taxonomy') return 'Provider taxonomy mapped (Phase 2G)';
+  if (decision.evidence?.kind === 'provisional_evidence') return 'Provisional evidence candidate (Phase 2G)';
   switch (decision.basis) {
     case 'provider_crosswalk': return 'Provider label mapped';
     case 'source_relationship_crosswalk': return 'Source topic mapped';

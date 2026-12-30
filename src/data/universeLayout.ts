@@ -163,6 +163,7 @@ export interface UniverseDiagnostics {
   sidecarDetail: string;
   phase2cStatus: 'loaded' | 'not_supplied' | 'invalid';
   phase2dStatus: 'loaded' | 'not_supplied' | 'invalid';
+  phase2gStatus?: 'loaded' | 'not_supplied' | 'invalid';
   multidisciplinaryMode: boolean;
   multidisciplinaryProjects: number;
 }
@@ -1079,6 +1080,7 @@ export function buildUniverseLayout(dataset: AsehDataset, options?: UniverseLayo
       : engineStatus.sidecarDetail,
     phase2cStatus: engineStatus.phase2cStatus,
     phase2dStatus: engineStatus.phase2dStatus,
+    phase2gStatus: engineStatus.phase2gStatus,
     multidisciplinaryMode,
     multidisciplinaryProjects,
   };
