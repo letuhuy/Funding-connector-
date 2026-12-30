@@ -1,0 +1,392 @@
+{
+  "version": "0.6.0",
+  "created_at": "2026-12-30T14:48:05.621919+00:00",
+  "input_config": {
+    "snapshot_sha256": [
+      "f4760afdcbb1ecc07ff09dafd54b066df45a34b9292a9d3e14c4a3a649ecaaeb",
+      "8817394e4f85fe5513e6ddf479d286261213752ff6db9ad0507f4ffc6bcc93a9"
+    ],
+    "phase2e_sha256": "a9c6d94a204f75e95338123e62ecf47b9042e04839343202b34db333ca5a628c",
+    "residual_total": 74700,
+    "publication_years": [
+      2023,
+      2024,
+      2025,
+      2026
+    ]
+  },
+  "by_provider": {
+    "CORDIS": {
+      "targets": 9635,
+      "existing_text": 0,
+      "new_official_text_unique": 9635,
+      "conflicting_official_text": 0,
+      "supplied_text": 0,
+      "context_available": 9635,
+      "grant_series_publications": 0,
+      "direct_publications": 5087
+    },
+    "NIH": {
+      "targets": 50731,
+      "existing_text": 0,
+      "new_official_text_unique": 48848,
+      "conflicting_official_text": 0,
+      "supplied_text": 0,
+      "context_available": 50731,
+      "grant_series_publications": 37664,
+      "direct_publications": 0
+    },
+    "UKRI": {
+      "targets": 14334,
+      "existing_text": 14301,
+      "new_official_text_unique": 0,
+      "conflicting_official_text": 0,
+      "supplied_text": 0,
+      "context_available": 0,
+      "grant_series_publications": 0,
+      "direct_publications": 0
+    }
+  },
+  "resources": [
+    {
+      "resource_id": "cordis_h2020",
+      "provider": "CORDIS",
+      "kind": "cordis_project",
+      "url": "https://cordis.europa.eu/data/cordis-h2020projects-csv.zip",
+      "sha256": "1c9938b6d2033e0ba0f2d9d9792950fad1754e3a3c7015abbe650edaebc5ea1b",
+      "bytes": 55311377,
+      "retrieved_at": "2026-12-30T14:43:50.092752+00:00",
+      "access_mode": "official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 5812, \"matching_rows\": 5812, \"rows_scanned\": 35389}"
+    },
+    {
+      "resource_id": "cordis_h2020_organizations",
+      "provider": "CORDIS",
+      "kind": "cordis_organizations",
+      "url": "https://cordis.europa.eu/data/cordis-h2020projects-csv.zip",
+      "sha256": "1c9938b6d2033e0ba0f2d9d9792950fad1754e3a3c7015abbe650edaebc5ea1b",
+      "bytes": 55311377,
+      "retrieved_at": "2026-12-30T14:43:50.092752+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 5812, \"matching_rows\": 29404, \"rows_scanned\": 179070}"
+    },
+    {
+      "resource_id": "cordis_h2020_publications",
+      "provider": "CORDIS",
+      "kind": "cordis_publications",
+      "url": "https://cordis.europa.eu/data/cordis-h2020projectPublications-csv.zip",
+      "sha256": "31a5b19abed7dc2c51b58482ca4049a0a319f097e4f8439e2c311ec221cb8d11",
+      "bytes": 67270704,
+      "retrieved_at": "2026-12-30T14:45:24.039625+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 3775, \"matching_rows\": 92040, \"rows_scanned\": 494473}"
+    },
+    {
+      "resource_id": "cordis_h2020_taxonomy",
+      "provider": "CORDIS",
+      "kind": "cordis_taxonomy",
+      "url": "https://cordis.europa.eu/data/cordis-h2020projects-csv.zip",
+      "sha256": "1c9938b6d2033e0ba0f2d9d9792950fad1754e3a3c7015abbe650edaebc5ea1b",
+      "bytes": 55311377,
+      "retrieved_at": "2026-12-30T14:43:50.092752+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 5014, \"matching_rows\": 16842, \"rows_scanned\": 111616}"
+    },
+    {
+      "resource_id": "cordis_horizon",
+      "provider": "CORDIS",
+      "kind": "cordis_project",
+      "url": "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip",
+      "sha256": "8dce863d6c3f6b1152d7f72be85eb7161ce9c6e7a3502f8912c99b1a87863f6a",
+      "bytes": 38637598,
+      "retrieved_at": "2026-12-30T14:44:07.766868+00:00",
+      "access_mode": "official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 3823, \"matching_rows\": 3823, \"rows_scanned\": 24628}"
+    },
+    {
+      "resource_id": "cordis_horizon_organizations",
+      "provider": "CORDIS",
+      "kind": "cordis_organizations",
+      "url": "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip",
+      "sha256": "8dce863d6c3f6b1152d7f72be85eb7161ce9c6e7a3502f8912c99b1a87863f6a",
+      "bytes": 38637598,
+      "retrieved_at": "2026-12-30T14:44:07.766868+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 3823, \"matching_rows\": 23293, \"rows_scanned\": 152738}"
+    },
+    {
+      "resource_id": "cordis_horizon_publications",
+      "provider": "CORDIS",
+      "kind": "cordis_publications",
+      "url": "https://cordis.europa.eu/data/cordis-HORIZONprojectPublications-csv.zip",
+      "sha256": "bd8d36d9d0df38f4fb32daa11465707bc1aa216eff5b2263a1f670c96b913c15",
+      "bytes": 14572336,
+      "retrieved_at": "2026-12-30T14:45:19.909238+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 1556, \"matching_rows\": 18005, \"rows_scanned\": 98895}"
+    },
+    {
+      "resource_id": "cordis_horizon_taxonomy",
+      "provider": "CORDIS",
+      "kind": "cordis_taxonomy",
+      "url": "https://cordis.europa.eu/data/cordis-HORIZONprojects-csv.zip",
+      "sha256": "8dce863d6c3f6b1152d7f72be85eb7161ce9c6e7a3502f8912c99b1a87863f6a",
+      "bytes": 38637598,
+      "retrieved_at": "2026-12-30T14:44:07.766868+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://cordis.europa.eu/about/legal-notice",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 2972, \"matching_rows\": 7666, \"rows_scanned\": 53650}"
+    },
+    {
+      "resource_id": "nih_abstract_2023",
+      "provider": "NIH",
+      "kind": "nih_abstract",
+      "url": "https://reporter.nih.gov/exporter/abstracts/download/2023",
+      "sha256": "d314a694aa60de65f359b5dd1f08214884d83d99a4bcfaa5aeec631bc57ae11a",
+      "bytes": 78665771,
+      "retrieved_at": "2026-12-30T14:42:11.623837+00:00",
+      "access_mode": "official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 17346, \"matching_rows\": 17346, \"rows_scanned\": 84200}"
+    },
+    {
+      "resource_id": "nih_abstract_2024",
+      "provider": "NIH",
+      "kind": "nih_abstract",
+      "url": "https://reporter.nih.gov/exporter/abstracts/download/2024",
+      "sha256": "3edf992eed24e1c95f2712d768223d74db8f952f80496f9dc9d6ee4b6302e638",
+      "bytes": 72492309,
+      "retrieved_at": "2026-12-30T14:42:44.342762+00:00",
+      "access_mode": "official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 15865, \"matching_rows\": 15865, \"rows_scanned\": 77672}"
+    },
+    {
+      "resource_id": "nih_abstract_2025",
+      "provider": "NIH",
+      "kind": "nih_abstract",
+      "url": "https://reporter.nih.gov/exporter/abstracts/download/2025",
+      "sha256": "78ed946f9abad1487aca5efbf573a315cf1a8f735d40db6c008d609298e34f36",
+      "bytes": 70541715,
+      "retrieved_at": "2026-12-30T14:43:22.612043+00:00",
+      "access_mode": "official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 15647, \"matching_rows\": 15647, \"rows_scanned\": 75741}"
+    },
+    {
+      "resource_id": "nih_links_2023",
+      "provider": "NIH",
+      "kind": "nih_links",
+      "url": "https://reporter.nih.gov/exporter/linktables/download/2023",
+      "sha256": "593ce0a9272cd174cee868e60044866de733d8b1fead90afa0240311d1f1293c",
+      "bytes": 2735314,
+      "retrieved_at": "2026-12-30T14:44:12.058772+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 25503, \"matching_rows\": 66652, \"rows_scanned\": 293868}"
+    },
+    {
+      "resource_id": "nih_links_2024",
+      "provider": "NIH",
+      "kind": "nih_links",
+      "url": "https://reporter.nih.gov/exporter/linktables/download/2024",
+      "sha256": "4f71a20d3c8ad915cc73101ffb666c65d33c969d7a46495741cd102766e1c13e",
+      "bytes": 2673770,
+      "retrieved_at": "2026-12-30T14:44:19.843618+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 30013, \"matching_rows\": 72195, \"rows_scanned\": 293068}"
+    },
+    {
+      "resource_id": "nih_links_2025",
+      "provider": "NIH",
+      "kind": "nih_links",
+      "url": "https://reporter.nih.gov/exporter/linktables/download/2025",
+      "sha256": "2d87356ebdfb8302680e574146d4986664cbbcdd585ad3ea4d74f6f75bce6c7e",
+      "bytes": 2799719,
+      "retrieved_at": "2026-12-30T14:44:24.314347+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 33078, \"matching_rows\": 81482, \"rows_scanned\": 304623}"
+    },
+    {
+      "resource_id": "nih_links_2026",
+      "provider": "NIH",
+      "kind": "nih_links",
+      "url": "https://reporter.nih.gov/exporter/linktables/download/2026",
+      "sha256": null,
+      "bytes": null,
+      "retrieved_at": null,
+      "access_mode": "failed",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "failed",
+      "detail": "HTTP Error 404: Not Found"
+    },
+    {
+      "resource_id": "nih_project_2023",
+      "provider": "NIH",
+      "kind": "nih_project",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2023",
+      "sha256": "dac83610346e0f1d08c5ff763ae813179961faaf4f42c6908ceec407cc04629d",
+      "bytes": 67964676,
+      "retrieved_at": "2026-12-30T14:44:04.544838+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 17611, \"matching_rows\": 17611, \"rows_scanned\": 85024}"
+    },
+    {
+      "resource_id": "nih_project_2024",
+      "provider": "NIH",
+      "kind": "nih_project",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2024",
+      "sha256": "4a7b69091dae4ca75ad7447ed3a75f7344911d6dffd719d066102ef818547bab",
+      "bytes": 67364666,
+      "retrieved_at": "2026-12-30T14:44:04.859862+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 17290, \"matching_rows\": 17290, \"rows_scanned\": 83314}"
+    },
+    {
+      "resource_id": "nih_project_2025",
+      "provider": "NIH",
+      "kind": "nih_project",
+      "url": "https://reporter.nih.gov/exporter/projects/download/2025",
+      "sha256": "feab4e89ef7e04d3a76c62a95964730a52eb77f8c8914b9dede2be72f92313d7",
+      "bytes": 62152129,
+      "retrieved_at": "2026-12-30T14:44:16.583610+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 15830, \"matching_rows\": 15830, \"rows_scanned\": 76224}"
+    },
+    {
+      "resource_id": "nih_publications_2023",
+      "provider": "NIH",
+      "kind": "nih_publications",
+      "url": "https://reporter.nih.gov/exporter/publications/download/2023",
+      "sha256": "f2da8c305588a545d0294dba1725958f983836785f601349b040be94a4b570f2",
+      "bytes": 24405095,
+      "retrieved_at": "2026-12-30T14:44:36.894352+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 0, \"matching_rows\": 44289, \"rows_scanned\": 111628}"
+    },
+    {
+      "resource_id": "nih_publications_2024",
+      "provider": "NIH",
+      "kind": "nih_publications",
+      "url": "https://reporter.nih.gov/exporter/publications/download/2024",
+      "sha256": "1eda93b2ff110f8332de897523bd88ad79a0086ebc0a01fd7819c8df1171293e",
+      "bytes": 23125193,
+      "retrieved_at": "2026-12-30T14:44:52.436990+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 0, \"matching_rows\": 45374, \"rows_scanned\": 105377}"
+    },
+    {
+      "resource_id": "nih_publications_2025",
+      "provider": "NIH",
+      "kind": "nih_publications",
+      "url": "https://reporter.nih.gov/exporter/publications/download/2025",
+      "sha256": "bf95d571c26d67c554dd4b7f394a61f271e642d086bbe51498f0520052688793",
+      "bytes": 23309958,
+      "retrieved_at": "2026-12-30T14:44:58.328710+00:00",
+      "access_mode": "cached_official_download",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "complete",
+      "detail": "{\"matched_projects\": 0, \"matching_rows\": 47267, \"rows_scanned\": 105253}"
+    },
+    {
+      "resource_id": "nih_publications_2026",
+      "provider": "NIH",
+      "kind": "nih_publications",
+      "url": "https://reporter.nih.gov/exporter/publications/download/2026",
+      "sha256": null,
+      "bytes": null,
+      "retrieved_at": null,
+      "access_mode": "failed",
+      "terms_url": "https://report.nih.gov/faqs",
+      "status": "failed",
+      "detail": "HTTP Error 404: Not Found"
+    }
+  ],
+  "limitations": [
+    "No labels are promoted. Recovered text is evidence, not disciplinary ground truth.",
+    "NIH publication links are grant-series scoped, not attributed to the exact fiscal year; publication metadata availability depends on selected publication years.",
+    "Supplied archives are unverified and separately counted. Provider categories and mined terms are not human-verified discipline labels.",
+    "Existing UKRI project and direct source links are inventoried only; new UKRI harvesting and independent PI specialization enrichment are deferred.",
+    "CORDIS publication links include only records with a valid DOI; source taxonomy codes and any provider validation flags are kept separately.",
+    "Publication metadata resource matched-project counts are not applicable; matching_rows counts publication rows.",
+    "Do not republish full abstract text until rights/attribution are reviewed; no email addresses collected."
+  ],
+  "fields_by_provider": {
+    "CORDIS": {
+      "euroscivoc": 7986,
+      "keywords": 6590,
+      "objective": 9635,
+      "organization_role": 9635,
+      "programme": 9635,
+      "taxonomy_human_validated_flag": 8847,
+      "topic": 9635
+    },
+    "NIH": {
+      "abstract": 48848,
+      "organization_name": 50562,
+      "pi_ids": 50357,
+      "pi_names": 50476,
+      "project_terms": 48555,
+      "review_panel": 46181,
+      "spending_categories": 44066
+    }
+  },
+  "checks": {
+    "evidence_orphan_target": 0,
+    "evidence_missing_resource": 0,
+    "publication_links_orphan_target": 0,
+    "publication_links_missing_resource": 0,
+    "grant_core_orphan_target": 0,
+    "grant_core_missing_resource": 0,
+    "resource_matches_orphan_target": 0,
+    "resource_matches_missing_resource": 0,
+    "publication_metadata_missing_resource": 0
+  },
+  "publication_counts": [
+    {
+      "scope": "grant_series_not_fiscal_year",
+      "projects": 37664,
+      "publications": 132045,
+      "evidence_rows": 1394959
+    },
+    {
+      "scope": "project_reported_output",
+      "projects": 5087,
+      "publications": 94416,
+      "evidence_rows": 96212
+    }
+  ]
+}
