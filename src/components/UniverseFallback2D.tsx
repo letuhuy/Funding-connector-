@@ -317,7 +317,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
               continue;
             }
             const hi = e.priority || edgeIsHighlighted(e.disciplineId, e.endpointIds);
-            ctx.globalAlpha = hasActiveFilter ? (hi ? hiAlpha : dimAlpha) : baseAlpha;
+            ctx.globalAlpha = (hasActiveFilter ? (hi ? hiAlpha : dimAlpha) : baseAlpha) * (e.disciplineId === 'unclassified' && e.color === '#29384B' ? .38 : 1);
             ctx.strokeStyle = hasActiveFilter && !hi ? '#475569' : e.color;
             ctx.beginPath();
             ctx.moveTo(a.sx, a.sy);
@@ -448,6 +448,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           if (sx < -12 || sx > w + 12 || sy < -12 || sy > h + 12) continue;
           const r = Math.max(1.7, Math.min(9, p.size * cam.zoom * 0.72));
           const on = isHighlighted(p);
+          ctx.globalAlpha = Math.max(.28, 1-bubbleFade*.66) * (p.presentationOpacity ?? 1);
           ctx.fillStyle = on ? p.classification.subShade : '#162131';
           ctx.beginPath();
           ctx.arc(sx, sy, r, 0, Math.PI * 2);
@@ -552,11 +553,13 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
           if (sx < -32 || sx > w + 32 || sy < -32 || sy > h + 32) continue;
           const r = Math.max(4.6, Math.min(18, f.size * cam.zoom * 1.15));
           const on = isHighlighted(f);
+          ctx.save();
+          ctx.globalAlpha = f.presentationOpacity ?? 1;
 
           // Subtle celestial halo so funding hubs shine gently without heavy canvas gradients
           if (on) {
             ctx.save();
-            ctx.globalAlpha = 0.12;
+            ctx.globalAlpha = 0.12 * (f.presentationOpacity ?? 1);
             ctx.fillStyle = f.classification.subShade;
             ctx.beginPath();
             ctx.arc(sx, sy, r * 1.72, 0, Math.PI * 2);
@@ -606,6 +609,7 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
             ctx.fillStyle = f.classification.primaryColor;
             ctx.fillText(f.label.length > 22 ? `${f.label.slice(0, 21)}…` : f.label, sx, sy - r * 1.68 - 3);
           }
+          ctx.restore();
         }
       }
 
@@ -805,3 +809,4 @@ export const UniverseFallback2D: React.FC<UniverseFallback2DProps> = ({
     </div>
   );
 };
+

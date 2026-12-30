@@ -189,6 +189,8 @@ export interface UniverseNodeRecord {
   discipline: string;
   classification: DisciplineClassification;
   profileNote?: string;
+  /** Optional graph-only opacity; never changes classification or source data. */
+  presentationOpacity?: number;
   amount: number | null;
   currency: string | null;
   searchText: string;
@@ -1204,4 +1206,5 @@ export function buildQuestionPositions(
     };
   });
 }
+
 

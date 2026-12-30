@@ -1,3 +1,4 @@
+import { projectGraphPresentation, isUnclassifiedDisplay, type UnclassifiedDisplay } from '../data/graphPresentation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
@@ -154,6 +155,12 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     return false;
   });
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const [unclassifiedDisplay,setUnclassifiedDisplay] = useState<UnclassifiedDisplay>(() => {
+    try {const value=localStorage.getItem('aseh:unclassifiedDisplay');if(isUnclassifiedDisplay(value))return value;}catch{}
+    return 'subdued';
+  });
+  useEffect(()=>{try{localStorage.setItem('aseh:unclassifiedDisplay',unclassifiedDisplay);}catch{}},[unclassifiedDisplay]);
+
 
   useEffect(() => {
     try { localStorage.setItem('aseh:classificationMode', classificationMode); } catch {}
@@ -249,6 +256,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       out.push({
         from: { x: 0, y: 26, z: 0 },
         to: item.op.pos,
+        targetId: item.op.id,
         colorHex: interpolateCompatibilityColor(score, true),
         label: item.op.label,
         score,
@@ -270,6 +278,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       out.push({
         from: { x: 0, y: -22, z: 0 },
         to: item.p.pos,
+        targetId: item.p.id,
         colorHex: interpolateCompatibilityColor(score, true),
         label: item.p.label,
         score,
@@ -579,25 +588,35 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const graphLayout = useMemo(() => {
+    const reveal = new Set<string>(nlResult?.directMatchIds || []);
+    if(selectedEntityId) reveal.add(selectedEntityId);
+    return projectGraphPresentation(layout,unclassifiedDisplay,reveal);
+  },[layout,unclassifiedDisplay,nlResult,selectedEntityId]);
+  const graphMatchmakingEdges = useMemo(() => {
+    const eligible = new Set([...graphLayout.projects,...graphLayout.opportunities].map(n=>n.id));
+    return matchmakingEdges.filter(e=>!e.targetId || eligible.has(e.targetId));
+  },[graphLayout,matchmakingEdges]);
   const counts = useMemo(() => {
+    const shown = mode === 'text' ? layout : graphLayout;
     let visNodes = 0;
     let visEdges = 0;
-    if (layers.funders) visNodes += layout.nodeCountByKind.funder;
-    if (layers.projects) visNodes += layout.nodeCountByKind.project;
-    if (layers.scientists) visNodes += layout.nodeCountByKind.scientist;
-    if (layers.institutions) visNodes += layout.nodeCountByKind.institution;
-    if (layers.opportunities) visNodes += layout.nodeCountByKind.opportunity;
+    if (layers.funders) visNodes += shown.funders.length;
+    if (layers.projects) visNodes += shown.projects.length;
+    if (layers.scientists) visNodes += shown.scientists.length;
+    if (layers.institutions) visNodes += shown.institutions.length;
+    if (layers.opportunities) visNodes += shown.opportunities.length;
     if (layers.questions) visNodes += questionNodes.length;
     if (layers.publications) visNodes += publicationNodes.length;
     if (layers.observedLinks) {
-      if (layers.funders && layers.projects) visEdges += layout.edges.funding.length;
-      if (layers.scientists) visEdges += layout.edges.scientist.length;
-      if (layers.institutions) visEdges += layout.edges.institution.length;
-      if (layers.opportunities) visEdges += layout.edges.opportunity.length;
+      if (layers.funders && layers.projects) visEdges += shown.edges.funding.length;
+      if (layers.scientists) visEdges += shown.edges.scientist.length;
+      if (layers.institutions) visEdges += shown.edges.institution.length;
+      if (layers.opportunities) visEdges += shown.edges.opportunity.length;
     }
-    if (layers.matchmakingLinks) visEdges += matchmakingEdges.length;
+    if (layers.matchmakingLinks) visEdges += graphMatchmakingEdges.length;
     return { visNodes, visEdges };
-  }, [layers, layout, questionNodes.length, publicationNodes.length, matchmakingEdges.length]);
+  }, [layers, layout, graphLayout, mode, questionNodes.length, publicationNodes.length, graphMatchmakingEdges.length]);
 
   const entityButtons: Array<{ key: keyof UniverseLayers; kind: UniverseNodeKind; label: string }> = [
     { key: 'funders', kind: 'funder', label: 'Funders' },
@@ -617,10 +636,10 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
       >
         {mode === '3d' && (
           <ScientificUniverse
-            layout={layout}
+            layout={graphLayout}
             questionNodes={questionNodes}
             publicationNodes={publicationNodes}
-            matchmakingEdges={matchmakingEdges}
+            matchmakingEdges={graphMatchmakingEdges}
             scientistProfile={scientistProfile}
             funderProfile={funderProfile}
             weights={weights}
@@ -646,10 +665,10 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         )}
         {mode === '2d' && (
           <UniverseFallback2D
-            layout={layout}
+            layout={graphLayout}
             questionNodes={questionNodes}
             publicationNodes={publicationNodes}
-            matchmakingEdges={matchmakingEdges}
+            matchmakingEdges={graphMatchmakingEdges}
             layers={layers}
             filterDiscipline={filterDiscipline}
             hiddenDisciplines={hiddenDisciplines}
@@ -692,7 +711,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         <div className="font-mono text-[9.5px] sm:text-[10px] tabular-nums text-[#8EA2BF]">
           {nlResult
             ? `${nlResult.matchCount.toLocaleString('en-US')} matches · ${nlResult.contextCount.toLocaleString('en-US')} contextual`
-            : `${counts.visNodes.toLocaleString('en-US')} nodes · ${counts.visEdges.toLocaleString('en-US')} links`}
+            : `${counts.visNodes.toLocaleString('en-US')} prepared nodes · ${counts.visEdges.toLocaleString('en-US')} links`}
           {mode === '3d' ? ` · 3D (${lod})` : mode === '2d' ? ' · 2D' : ' · Text'}
         </div>
       </div>
@@ -741,6 +760,12 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
           </button>
         </div>
 
+        {mode !== 'text' && <label className="max-w-full flex items-center gap-1 rounded-md border border-[#29384F] bg-[#09101E] px-2 py-1 text-[10.5px] text-[#CBD5E1]" title="Only affects graph rendering. Records remain available in text view and search. Search matches and selected projects stay visible.">
+          <span>Unclassified</span>
+          <select aria-label="Unclassified graph visibility" value={unclassifiedDisplay} onChange={e=>setUnclassifiedDisplay(e.target.value as UnclassifiedDisplay)} className="bg-[#101C2C] rounded px-1 py-1 text-[#E2E8F0]">
+            <option value="subdued">Subdued</option><option value="all">Show all</option><option value="hidden">Hide projects</option>
+          </select>
+        </label>}
         <UniverseLegend
           open={legendOpen}
           onToggleOpen={() => {
@@ -1140,3 +1165,4 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     </div>
   );
 };
+

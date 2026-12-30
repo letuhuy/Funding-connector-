@@ -80,7 +80,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
                 </div>
               </div>
               <div className="rounded bg-[#0D1627] border border-[#1B2639] p-2">
-                <div className="text-[#7A8EA8] text-[9px] uppercase">Observed Links</div>
+                <div className="text-[#7A8EA8] text-[9px] uppercase">Prepared Links</div>
                 <div className="text-[#67E8F9] text-[12px] font-semibold mt-0.5">
                   {totalRenderedLinks.toLocaleString('en-US')}
                 </div>
@@ -93,7 +93,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
             {/* 2. By Relationship Type */}
             <div className="pt-1.5 border-t border-[#1B2639] space-y-1">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#7A8EA8]">
-                Observed Links by Relationship
+                Prepared observed links by relationship
               </div>
               <div className="space-y-1 font-mono text-[10px] tabular-nums">
                 {[
@@ -117,7 +117,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
             {/* 3. Observed Links by Discipline */}
             <div className="pt-1.5 border-t border-[#1B2639] space-y-1.5">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#7A8EA8]">
-                Observed Links by Discipline (rendered / avail)
+                Prepared observed links by discipline (prepared / avail)
               </div>
               <div className="space-y-1">
                 {DISCIPLINES.map((d) => {
@@ -239,4 +239,5 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
     </div>
   );
 };
+
 

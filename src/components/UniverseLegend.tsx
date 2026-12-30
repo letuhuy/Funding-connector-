@@ -196,7 +196,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
             {/* 2. Scientific Disciplines & Colors (highlight OR hide/show) */}
             <div className="pt-2 border-t border-[#1B2639]">
               <div className="font-mono text-[9.5px] uppercase tracking-wider text-[#7A8EA8] mb-1.5">
-                Disciplines · Color & visibility
+                Disciplines & classification status
               </div>
               <div className="space-y-0.5">
                 {DISCIPLINES.map((d) => {
@@ -228,7 +228,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                             style={{ backgroundColor: d.color, opacity: isDimmed ? 0.28 : 1 }}
                           />
                           <span className={`truncate ${isHidden ? 'line-through' : ''}`}>
-                            {d.shortLabel}
+                            {d.id === 'unclassified' ? 'Unclassified (status)' : d.shortLabel}
                           </span>
                         </span>
                         <span className="font-mono text-[9.5px] tabular-nums text-[#6E829E] shrink-0">
@@ -319,4 +319,5 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
     </div>
   );
 };
+
 

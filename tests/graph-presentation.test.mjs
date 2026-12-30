@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {projectGraphPresentation,isUnclassifiedDisplay} from '../src/data/graphPresentation.ts';
+const rec=(id,kind,primaryId)=>({id,kind,size:1,classification:{primaryId,primaryColor:'#abc',subShade:'#abc'}});
+const known=rec('p1','project','life_sciences'),unknown=rec('p2','project','unclassified'),f=rec('f','funder','unclassified'),e=(p,d)=>({endpointIds:['f',p],disciplineId:d,color:'#abc'});
+const full={projects:[known,unknown],funders:[f],scientists:[],institutions:[],opportunities:[],clusters:[{id:'unclassified',radius:24,color:'#aaa'}],subclusters:[],projectPosById:new Map([['p1',{}],['p2',{}]]),projectClassificationById:new Map([['p1',known.classification],['p2',unknown.classification]]),multiSegments:[],multiBridgeLines:[],edges:{funding:[e('p1','life_sciences'),e('p2','unclassified')],scientist:[],institution:[],opportunity:[]},nodeCountByKind:{project:2},diagnostics:{loadedProjects:2}};
+assert.equal(projectGraphPresentation(full,'all'),full);
+const subdued=projectGraphPresentation(full,'subdued');
+assert.equal(subdued.projects.length,2);assert.equal(subdued.edges.funding.length,2);assert.equal(subdued.projects[0],known);assert.equal(subdued.projects[1].presentationOpacity,.23);assert.equal(unknown.presentationOpacity,undefined);assert.equal(subdued.edges.funding[0],full.edges.funding[0]);assert.equal(subdued.edges.funding[1].color,'#29384B');
+const hidden=projectGraphPresentation(full,'hidden');
+assert.deepEqual(hidden.projects.map(p=>p.id),['p1']);assert.equal(hidden.edges.funding.length,1);assert.equal(hidden.funders.length,1);assert(!hidden.projectPosById.has('p2'));assert.equal(hidden.projectClassificationById,full.projectClassificationById);assert.equal(hidden.diagnostics,full.diagnostics);
+const reveal=projectGraphPresentation(full,'hidden',new Set(['p2']));assert.equal(reveal.projects.length,2);assert.equal(reveal.edges.funding.length,2);assert.equal(reveal.projects[1],unknown);assert.equal(full.edges.funding.length,2);assert.equal(isUnclassifiedDisplay('bad'),false);
+console.log('Graph presentation assertions passed: subdued, hide, show all, search reveal, source invariance.');

@@ -54,6 +54,7 @@ export interface SharedUniverseFocus {
 }
 
 export interface MatchmakingEdge {
+  targetId?: string;
   from: Vec3;
   to: Vec3;
   colorHex: string;
@@ -1589,4 +1590,5 @@ export const ScientificUniverse: React.FC<ScientificUniverseProps> = ({
     </div>
   );
 };
+
 

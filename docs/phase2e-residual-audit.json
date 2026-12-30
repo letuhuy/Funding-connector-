@@ -1,0 +1,259 @@
+{
+  "version": "ASEH-Phase2E-0.5.0",
+  "input_sha256": [
+    "8817394e4f85fe5513e6ddf479d286261213752ff6db9ad0507f4ffc6bcc93a9",
+    "f4760afdcbb1ecc07ff09dafd54b066df45a34b9292a9d3e14c4a3a649ecaaeb"
+  ],
+  "phase2d_parquet_sha256": "cdce98e890853e5fcf476a7bd1775ad89a704f4d76aa57961e58bda9f0e23803",
+  "residual_total": 74700,
+  "audit_by_provider": {
+    "CORDIS": {
+      "residual": 9635,
+      "missing_summary": 9635,
+      "missing_title": 0,
+      "short_title_lt5_words": 1105,
+      "has_phase2d_candidate_below_gate": 5695,
+      "has_observed_domain": 0,
+      "administrative_title_hint": 41,
+      "review_panel_scope_hint": 0,
+      "scientist_link": 0,
+      "publication_link": 0,
+      "organization_link": 9635,
+      "funder_link": 9635
+    },
+    "NIH": {
+      "residual": 50731,
+      "missing_summary": 50731,
+      "missing_title": 0,
+      "short_title_lt5_words": 9073,
+      "has_phase2d_candidate_below_gate": 23884,
+      "has_observed_domain": 0,
+      "administrative_title_hint": 598,
+      "review_panel_scope_hint": 11477,
+      "scientist_link": 0,
+      "publication_link": 0,
+      "organization_link": 50562,
+      "funder_link": 50731
+    },
+    "UKRI": {
+      "residual": 14334,
+      "missing_summary": 0,
+      "missing_title": 0,
+      "short_title_lt5_words": 2893,
+      "has_phase2d_candidate_below_gate": 8264,
+      "has_observed_domain": 2,
+      "administrative_title_hint": 357,
+      "review_panel_scope_hint": 0,
+      "scientist_link": 6895,
+      "publication_link": 25,
+      "organization_link": 14334,
+      "funder_link": 13767
+    }
+  },
+  "candidate_counts": {
+    "CORDIS": {
+      "total": 9635,
+      "provisional_review_candidate": 1642,
+      "panel_agreement_on_gate": 0
+    },
+    "NIH": {
+      "total": 50731,
+      "provisional_review_candidate": 5236,
+      "panel_agreement_on_gate": 635
+    },
+    "UKRI": {
+      "total": 14334,
+      "provisional_review_candidate": 2166,
+      "panel_agreement_on_gate": 0
+    }
+  },
+  "benchmark": {
+    "title_only": {
+      "selected": "ensemble",
+      "selection": {
+        "svm": {
+          "n": 3015,
+          "accuracy": 0.7562189054726368,
+          "macro_f1": 0.7326776952847202
+        },
+        "complement_nb": {
+          "n": 3015,
+          "accuracy": 0.7558872305140962,
+          "macro_f1": 0.7271174867308141
+        },
+        "ensemble": {
+          "n": 3015,
+          "accuracy": 0.7651741293532338,
+          "macro_f1": 0.7405664999918469
+        }
+      },
+      "test": {
+        "n": 1968,
+        "accuracy": 0.7748983739837398,
+        "macro_f1": 0.7537980624600626,
+        "accepted": 1343,
+        "accepted_precision": 0.8875651526433358,
+        "accepted_wilson95_lower": 0.869552227915728,
+        "per_class": {
+          "Arts & Humanities": {
+            "accepted": 230,
+            "agreement": 0.9260869565217391,
+            "wilson95_lower": 0.8848306111672329
+          },
+          "Social & Policy": {
+            "accepted": 322,
+            "agreement": 0.8478260869565217,
+            "wilson95_lower": 0.8045092471280606
+          },
+          "Life & Health": {
+            "accepted": 175,
+            "agreement": 0.8342857142857143,
+            "wilson95_lower": 0.7721387437469948
+          },
+          "Agri & Ecology": {
+            "accepted": 27,
+            "agreement": 0.8518518518518519,
+            "wilson95_lower": 0.6752093665317053
+          },
+          "Climate & Earth": {
+            "accepted": 113,
+            "agreement": 0.9292035398230089,
+            "wilson95_lower": 0.8664910433596898
+          },
+          "Computing & Math": {
+            "accepted": 154,
+            "agreement": 0.8831168831168831,
+            "wilson95_lower": 0.8228102864619795
+          },
+          "Engineering & Energy": {
+            "accepted": 86,
+            "agreement": 0.8604651162790697,
+            "wilson95_lower": 0.7717611386144381
+          },
+          "Physics & Space": {
+            "accepted": 184,
+            "agreement": 0.9402173913043478,
+            "wilson95_lower": 0.8961345817937323
+          },
+          "Chemistry & Materials": {
+            "accepted": 52,
+            "agreement": 0.9423076923076923,
+            "wilson95_lower": 0.8435724442484082
+          }
+        }
+      },
+      "thresholds": {
+        "Arts & Humanities": 0.6,
+        "Social & Policy": 0.6,
+        "Life & Health": 0.6,
+        "Agri & Ecology": 0.7,
+        "Climate & Earth": 0.6,
+        "Computing & Math": 0.6,
+        "Engineering & Energy": 0.75,
+        "Physics & Space": 0.6,
+        "Chemistry & Materials": 0.8
+      }
+    },
+    "title_summary": {
+      "selected": "svm",
+      "selection": {
+        "svm": {
+          "n": 3015,
+          "accuracy": 0.8202321724709785,
+          "macro_f1": 0.805188500248009
+        },
+        "complement_nb": {
+          "n": 3015,
+          "accuracy": 0.7751243781094528,
+          "macro_f1": 0.7572570444576163
+        },
+        "ensemble": {
+          "n": 3015,
+          "accuracy": 0.7913764510779436,
+          "macro_f1": 0.7769013741472646
+        }
+      },
+      "test": {
+        "n": 1968,
+        "accuracy": 0.8003048780487805,
+        "macro_f1": 0.7856716222603741,
+        "accepted": 1577,
+        "accepted_precision": 0.8693722257450857,
+        "accepted_wilson95_lower": 0.8518379765725571,
+        "per_class": {
+          "Arts & Humanities": {
+            "accepted": 284,
+            "agreement": 0.8838028169014085,
+            "wilson95_lower": 0.8413062474171141
+          },
+          "Social & Policy": {
+            "accepted": 341,
+            "agreement": 0.8592375366568915,
+            "wilson95_lower": 0.818311268647007
+          },
+          "Life & Health": {
+            "accepted": 189,
+            "agreement": 0.8306878306878307,
+            "wilson95_lower": 0.7707597878686888
+          },
+          "Agri & Ecology": {
+            "accepted": 52,
+            "agreement": 0.8653846153846154,
+            "wilson95_lower": 0.7472642307950509
+          },
+          "Climate & Earth": {
+            "accepted": 127,
+            "agreement": 0.9212598425196851,
+            "wilson95_lower": 0.8611126194383686
+          },
+          "Computing & Math": {
+            "accepted": 180,
+            "agreement": 0.8555555555555555,
+            "wilson95_lower": 0.7967685455528166
+          },
+          "Engineering & Energy": {
+            "accepted": 106,
+            "agreement": 0.839622641509434,
+            "wilson95_lower": 0.7580987112154636
+          },
+          "Physics & Space": {
+            "accepted": 197,
+            "agreement": 0.9238578680203046,
+            "wilson95_lower": 0.8781839883176413
+          },
+          "Chemistry & Materials": {
+            "accepted": 101,
+            "agreement": 0.8217821782178217,
+            "wilson95_lower": 0.7357926525531545
+          }
+        }
+      },
+      "thresholds": {
+        "Arts & Humanities": 0.6,
+        "Social & Policy": 0.6,
+        "Life & Health": 0.6,
+        "Agri & Ecology": 0.6,
+        "Climate & Earth": 0.6,
+        "Computing & Math": 0.6,
+        "Engineering & Energy": 0.8,
+        "Physics & Space": 0.6,
+        "Chemistry & Materials": 0.6
+      }
+    }
+  },
+  "title_group_conflicts_excluded": 57,
+  "transformer": {
+    "requested": null,
+    "revision_requested": "main",
+    "resolved_revisions": {},
+    "status": "not_run"
+  },
+  "seconds": 48.48325536300001,
+  "limitations": [
+    "No candidate promoted to an observed or validated classification.",
+    "All held-out labels are UKRI single observed mapped domains, not expert judgments; the residual target is not independently labelled.",
+    "NIH panel scope is administrative context, not project subject; only report agreement.",
+    "Administrative title hints are review flags only.",
+    "No actual abstracts retrieved, no external sources modified."
+  ]
+}
