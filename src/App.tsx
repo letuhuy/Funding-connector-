@@ -44,8 +44,9 @@ import { applyPhase2g, loadPhase2g, type Phase2gIndex } from './data/phase2g';
 type JoinedPhase2Index = Phase2cdIndex & { phase2g?: Phase2gIndex };
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
+import { EcosystemIntelligence } from './components/EcosystemIntelligence';
 
-type UnifiedView = 'universe' | 'saved';
+type UnifiedView = 'universe' | 'discover' | 'saved';
 
 class AppErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -443,6 +444,7 @@ function CommonsApp() {
 
   const navItems: Array<{ id: UnifiedView; label: string }> = [
     { id: 'universe', label: 'Universe' },
+    { id: 'discover', label: 'Discover' },
     { id: 'saved', label: savedTotalCount > 0 ? `Saved (${savedTotalCount})` : 'Saved' },
   ];
 
@@ -598,6 +600,12 @@ function CommonsApp() {
           </div>
         )}
 
+        {view === 'discover' && (
+          <EcosystemIntelligence dataset={dataset}
+            classificationLabel={classificationMode + (classificationStatus === 'ready' ? ' classification' : ' · classification '+classificationStatus)}
+            savedState={savedState} onSelect={setSelectedEntity} onSetStatus={handleSetStatus}
+            onUniverse={() => {setSelectedEntity(null);setView('universe');}} />
+        )}
         {view === 'saved' && (
           <SavedView
             dataset={dataset}
@@ -621,8 +629,8 @@ function CommonsApp() {
         savedState={savedState}
         isDark={true}
         expandedOrgs={expandedOrgs}
-        projectClassificationById={syncedClassifications.projects}
-        entityProfileById={syncedClassifications.entities}
+        projectClassificationById={view === 'universe' ? syncedClassifications.projects : undefined}
+        entityProfileById={view === 'universe' ? syncedClassifications.entities : undefined}
         onClose={() => setSelectedEntity(null)}
         onSetStatus={handleSetStatus}
         onSetReminder={handleSetReminder}
