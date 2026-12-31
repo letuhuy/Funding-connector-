@@ -1,19 +1,29 @@
 import { projectGraphPresentation, isUnclassifiedDisplay, type UnclassifiedDisplay } from '../data/graphPresentation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Bookmark,
+  BookOpen,
   ChevronDown,
   ChevronUp,
+  Layers,
   Lightbulb,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Search,
+  Settings,
+  SlidersHorizontal,
+  Sparkles,
   X,
 } from 'lucide-react';
 import type {
   AsehDataset,
   FunderProfile,
+  ItemActionStatus,
   MatchWeights,
   PublicationEntity,
+  SavedState,
   ScientistProfile,
   ScientificQuestion,
   SelectedEntity,
@@ -64,6 +74,7 @@ import { UniverseTextView } from './UniverseTextView';
 import { UniverseLegend } from './UniverseLegend';
 import { UniverseDiagnosticsPanel } from './UniverseDiagnosticsPanel';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
+import { MobileBottomSheet } from './MobileBottomSheet';
 import type { SemanticDocument, SemanticHit } from '../data/semanticModel';
 
 interface UniverseStageProps {
@@ -80,6 +91,8 @@ interface UniverseStageProps {
   onSelectEntity: (ent: SelectedEntity) => void;
   savedSearches: string[];
   onToggleSaveSearch: (query: string) => void;
+  savedState?: SavedState;
+  onSetStatus?: (id: string, status: ItemActionStatus | null) => void;
   runQueryCommand?: { seq: number; query: string } | null;
   focusEntityCommand?: { seq: number; entity: SelectedEntity } | null;
   mode: '2d' | '3d' | 'text';
@@ -93,6 +106,11 @@ interface UniverseStageProps {
     projects: Map<string, DisciplineClassification>,
     entities: Map<string, AggregatedEntityProfile>
   ) => void;
+  mobileConfigSummary?: string;
+  onOpenMobileConfig?: () => void;
+  onCollapseMobileConfig?: () => void;
+  graphFullscreen?: boolean;
+  onToggleGraphFullscreen?: () => void;
 }
 
 function getSelectedId(entity: SelectedEntity | null): string | null {
@@ -125,6 +143,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   onSelectEntity,
   savedSearches,
   onToggleSaveSearch,
+  savedState,
+  onSetStatus,
   runQueryCommand,
   focusEntityCommand,
   mode,
@@ -135,6 +155,11 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   onDisplayStatsChange,
   sidecarTick = 0,
   onClassificationSync,
+  mobileConfigSummary,
+  onOpenMobileConfig,
+  onCollapseMobileConfig,
+  graphFullscreen = false,
+  onToggleGraphFullscreen,
 }) => {
   const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
   const maxRenderedProjects = isCompactViewport ? 2600 : 6500;
@@ -177,6 +202,14 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
   const [searchBarOpen, setSearchBarOpen] = useState(true);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [searchPriorityIds, setSearchPriorityIds] = useState<string[]>([]);
+
+  // Mobile-dedicated sheet & summary state (zero clutter on <768px)
+  const [mobileSearchSettingsOpen, setMobileSearchSettingsOpen] = useState(false);
+  const [mobileLegendOpen, setMobileLegendOpen] = useState(false);
+  const [mobileLayersOpen, setMobileLayersOpen] = useState(false);
+  const [mobileDiagnosticsOpen, setMobileDiagnosticsOpen] = useState(false);
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+  const [mobileGraphSearchOpen, setMobileGraphSearchOpen] = useState(false);
 
   const selectedEntityId = getSelectedId(selectedEntity);
   const priorityIds = useMemo(() => {
@@ -480,6 +513,13 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     setNlQuery(clean);
     setNlOverrides({});
     setShowSuggestions(false);
+    setMobileSummaryOpen(false);
+    setMobileSearchSettingsOpen(false);
+    setMobileGraphSearchOpen(false);
+    onCollapseMobileConfig?.();
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     if (!clean) {
       setSearchPriorityIds([]);
       return;
@@ -512,6 +552,7 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     setFilterDiscipline(null);
     setHiddenDisciplines(new Set());
     setFilterKind(null);
+    setMobileSummaryOpen(false);
     setResetCommand((c) => c + 1);
   };
 
@@ -626,13 +667,215 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
     { key: 'opportunities', kind: 'opportunity', label: 'Open Calls' },
   ];
 
+  const hasMobileFilters =
+    filterDiscipline !== null || filterKind !== null || hiddenDisciplines.size > 0;
+
+  const isMobileText = mode === 'text';
+
   return (
-    <div className="relative w-full h-full min-h-0 bg-[#060A13] overflow-hidden select-none text-[#E7ECF2]">
+    <div
+      className={`relative w-full min-h-0 bg-[#060A13] text-[#E7ECF2] ${
+        isMobileText
+          ? 'flex-1 flex flex-col md:block md:h-full md:overflow-hidden md:select-none'
+          : 'h-full overflow-hidden select-none'
+      }`}
+    >
+      {/* Mobile Text Mode: Compact Top Mode Bar (3D | 2D | Text) — zero floating legend/layers/motion */}
+      {isMobileText && (
+        <div className="md:hidden shrink-0 px-3 pt-2 pb-1.5 flex items-center justify-between gap-2 bg-[#060A13] border-b border-[#162033]">
+          <div
+            role="group"
+            aria-label="Universe visualization mode"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#0A1220] border border-[#243248]"
+          >
+            <button
+              type="button"
+              disabled={!webglSupported}
+              onClick={() => handleSwitchMode('3d')}
+              aria-pressed={false}
+              className={`min-h-[38px] px-3 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                webglSupported ? 'text-[#9BB0CB] active:bg-[#172842]' : 'text-[#475569] cursor-not-allowed'
+              }`}
+            >
+              3D
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('2d')}
+              aria-pressed={false}
+              className="min-h-[38px] px-3 text-xs font-medium rounded-md whitespace-nowrap text-[#9BB0CB] active:bg-[#172842] transition-colors"
+            >
+              2D
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode('text')}
+              aria-pressed={true}
+              className="min-h-[38px] px-3 text-xs font-semibold rounded-md whitespace-nowrap bg-[#E7ECF2] text-[#09101E]"
+            >
+              Text
+            </button>
+          </div>
+
+          {/* Collapsible single-line summary toggle when a search is active */}
+          {nlResult ? (
+            <button
+              type="button"
+              onClick={() => setMobileSummaryOpen((o) => !o)}
+              aria-expanded={mobileSummaryOpen}
+              className="flex-1 min-w-0 min-h-[38px] px-2.5 flex items-center justify-end gap-1 text-[11.5px] font-mono tabular-nums text-[#A9B9CD] active:text-white"
+            >
+              <span className="truncate">
+                <span className="text-[#86EFAC] font-semibold">
+                  {nlResult.matchCount.toLocaleString('en-US')}
+                </span>{' '}
+                match{nlResult.matchCount === 1 ? '' : 'es'}
+                {nlResult.contextCount > 0 && (
+                  <span className="text-[#7E96B8]">
+                    {' '}· {nlResult.contextCount.toLocaleString('en-US')} ctx
+                  </span>
+                )}
+              </span>
+              {mobileSummaryOpen ? (
+                <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+              )}
+            </button>
+          ) : (
+            <span className="text-[11px] font-mono tabular-nums text-[#7E96B8] truncate">
+              {counts.visNodes.toLocaleString('en-US')} nodes
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Text Mode: Expandable Search Summary Breakdown */}
+      {isMobileText && nlResult && mobileSummaryOpen && (
+        <div className="md:hidden shrink-0 px-3 py-2.5 bg-[#09101E] border-b border-[#243248] space-y-2.5 text-xs">
+          <div className="space-y-1">
+            <div className="text-[#F5EFE0] font-medium">
+              {nlResult.matchCount.toLocaleString('en-US')} direct match{nlResult.matchCount === 1 ? '' : 'es'}
+              {nlResult.contextCount > 0
+                ? ` · ${nlResult.contextCount.toLocaleString('en-US')} contextual connections`
+                : ''}
+            </div>
+            <div className="text-[11.5px] text-[#9BB0CB] leading-snug">
+              {Object.entries(nlResult.matchCounts)
+                .map(
+                  ([kind, count]) =>
+                    `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'opportunities' : kind === 'institution' ? 'orgs' : kind + 's'}`
+                )
+                .join(' · ')}
+            </div>
+            <div className="text-[11px] text-[#7E96B8] leading-snug">
+              Direct matches directly answer your query; contextual connections are linked network records.{' '}
+              {dataset.coverage
+                ? dataset.coverage.isFullArchive
+                  ? 'Full archive loaded.'
+                  : `Loaded coverage: ${dataset.coverage.percent}% of ${dataset.coverage.availableInternational.toLocaleString('en-US')} international projects.`
+                : ''}
+            </div>
+            {semanticEnabled && semanticStatus && (
+              <div className="text-[11px] text-[#86EFAC]" role="status">
+                {semanticStatus}
+              </div>
+            )}
+          </div>
+
+          {/* Removable interpreted filter chips */}
+          {(nlResult.parsed.entityKinds.length > 0 ||
+            nlResult.parsed.geoLabel ||
+            nlResult.parsed.minAmount !== null ||
+            nlResult.parsed.maxDeadlineDays !== null ||
+            nlResult.parsed.careerStages.includes('early_career')) && (
+            <div className="flex flex-wrap gap-1.5">
+              {nlResult.parsed.entityKinds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, entityKinds: [] }))}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#142238] border border-[#2F4668] text-[11px] text-[#CBD5E1]"
+                >
+                  Type: {nlResult.parsed.entityKinds.join(', ')} <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {nlResult.parsed.geoLabel && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, geoLabel: null }))}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#142238] border border-[#2F4668] text-[11px] text-[#CBD5E1]"
+                >
+                  Region: {nlResult.parsed.geoLabel} <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {nlResult.parsed.minAmount !== null && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, minAmount: null }))}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#142238] border border-[#2F4668] text-[11px] text-[#CBD5E1]"
+                >
+                  ≥ {nlResult.parsed.currencyHint || '$'}{nlResult.parsed.minAmount.toLocaleString('en-US')} <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {nlResult.parsed.maxDeadlineDays !== null && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, maxDeadlineDays: null }))}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#142238] border border-[#2F4668] text-[11px] text-[#CBD5E1]"
+                >
+                  ≤ {nlResult.parsed.maxDeadlineDays}d <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {nlResult.parsed.careerStages.includes('early_career') && (
+                <button
+                  type="button"
+                  onClick={() => setNlOverrides((o) => ({ ...o, requireEarlyCareer: false }))}
+                  className="min-h-[36px] inline-flex items-center gap-1 px-2.5 rounded-lg bg-[#2A2210] border border-[#6E561B] text-[11px] text-[#FCD34D]"
+                >
+                  Early-career (verify) <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {nlQuery && (
+              <button
+                type="button"
+                onClick={() => onToggleSaveSearch(nlQuery)}
+                className={`min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border text-xs font-medium ${
+                  isCurrentSearchSaved
+                    ? 'border-[#D4AF37] bg-[#241E0D] text-[#F5D061]'
+                    : 'border-[#29384F] text-[#E7ECF2] bg-[#0C1526]'
+                }`}
+              >
+                <Bookmark className="w-4 h-4" />
+                {isCurrentSearchSaved ? 'Saved' : 'Save Search'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearAllSearchAndFilters}
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 rounded-xl border border-[#3B5275] text-xs font-medium text-white bg-[#132035]"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Reset Universe
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Active View Layer */}
       <div
-        className={`absolute inset-0 transition-[opacity,transform] duration-200 ease-out ${
-          isTransitioningMode ? 'opacity-0 scale-[0.988]' : 'opacity-100 scale-100'
-        }`}
+        className={
+          isMobileText
+            ? `flex-1 min-h-0 flex flex-col md:block md:absolute md:inset-0 transition-[opacity,transform] duration-200 ease-out ${
+                isTransitioningMode ? 'opacity-0 scale-[0.988]' : 'opacity-100 scale-100'
+              }`
+            : `absolute inset-0 transition-[opacity,transform] duration-200 ease-out ${
+                isTransitioningMode ? 'opacity-0 scale-[0.988]' : 'opacity-100 scale-100'
+              }`
+        }
       >
         {mode === '3d' && (
           <ScientificUniverse
@@ -690,6 +933,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             dataset={dataset}
             layout={layout}
             layers={layers}
+            questionNodes={questionNodes}
+            publicationNodes={publicationNodes}
             filterDiscipline={filterDiscipline}
             hiddenDisciplines={hiddenDisciplines}
             filterKind={filterKind}
@@ -699,12 +944,21 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
             onLocateInMode={handleLocateInMode}
             classificationMode={classificationMode}
             multidisciplinaryMode={multidisciplinaryMode}
+            savedState={savedState}
+            onSetStatus={onSetStatus}
+            onToggleLayer={onToggleLayer}
+            onSelectFilterDiscipline={setFilterDiscipline}
+            onClearAllFilters={() => {
+              setFilterDiscipline(null);
+              setHiddenDisciplines(new Set());
+              setFilterKind(null);
+            }}
           />
         )}
       </div>
 
-      {/* Minimal Top-Left Observatory Header */}
-      <div className="pointer-events-none absolute top-3.5 left-4 sm:top-4 sm:left-6 max-w-[min(360px,54vw)] z-20">
+      {/* Desktop Minimal Top-Left Observatory Header (hidden on mobile <768px) */}
+      <div className="hidden md:block pointer-events-none absolute top-3.5 left-4 sm:top-4 sm:left-6 max-w-[min(360px,54vw)] z-20">
         <div className="font-serif text-lg sm:text-[24px] font-medium leading-tight tracking-tight text-[#F3F6FA]">
           The Scientific Universe
         </div>
@@ -716,8 +970,8 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         </div>
       </div>
 
-      {/* Top-Right Compact HUD: 3D Universe | 2D Universe | Text View + Collapsible Legend */}
-      <div className="absolute top-3.5 right-4 z-30 flex flex-col items-end gap-1.5">
+      {/* Desktop Top-Right Compact HUD (preserved intact >= 768px) */}
+      <div className="hidden md:flex absolute top-3.5 right-4 z-30 flex-col items-end gap-1.5">
         <div
           role="group"
           aria-label="Universe visualization mode"
@@ -809,8 +1063,112 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
         />
       </div>
 
-      {/* Persistent Collapsible Bottom Natural Language Search + Layer Controls */}
-      <div className="absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex flex-col items-center max-h-[calc(100%-5rem)] pb-2.5 sm:pb-3 pointer-events-none">
+      {/* Mobile 2D/3D Graph HUD: minimal top row + compact floating icon buttons */}
+      {!isMobileText && (
+        <>
+          <div className="md:hidden absolute top-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-2 pointer-events-none">
+            {!graphFullscreen ? (
+              <div
+                role="group"
+                aria-label="Universe visualization mode"
+                className="pointer-events-auto inline-flex items-center p-0.5 rounded-lg bg-[#09101E]/95 border border-[#29384F] shadow-lg"
+              >
+                <button
+                  type="button"
+                  disabled={!webglSupported}
+                  onClick={() => handleSwitchMode('3d')}
+                  aria-pressed={mode === '3d'}
+                  className={`min-h-[38px] px-3 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                    mode === '3d'
+                      ? 'bg-[#E7ECF2] text-[#09101E] font-semibold'
+                      : webglSupported
+                        ? 'text-[#9BB0CB]'
+                        : 'text-[#475569] cursor-not-allowed'
+                  }`}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('2d')}
+                  aria-pressed={mode === '2d'}
+                  className={`min-h-[38px] px-3 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                    mode === '2d' ? 'bg-[#E7ECF2] text-[#09101E] font-semibold' : 'text-[#9BB0CB]'
+                  }`}
+                >
+                  2D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMode('text')}
+                  aria-pressed={false}
+                  className="min-h-[38px] px-3 text-xs font-medium rounded-md whitespace-nowrap text-[#9BB0CB]"
+                >
+                  Text
+                </button>
+              </div>
+            ) : (
+              <div />
+            )}
+
+            <div className="pointer-events-auto flex items-center gap-1.5">
+              {!graphFullscreen && onOpenMobileConfig && (
+                <button
+                  type="button"
+                  onClick={onOpenMobileConfig}
+                  aria-label="Open Universe settings"
+                  className="min-h-[44px] px-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#09101E]/95 border border-[#29384F] text-[11px] font-mono text-[#E2E8F0] shadow-lg active:bg-[#172842]"
+                >
+                  <span className="tabular-nums text-[#D4AF37]">{mobileConfigSummary?.split(' · ')[0] || ''}</span>
+                  <Settings className="w-4 h-4 text-[#9EB2CE]" />
+                </button>
+              )}
+              {onToggleGraphFullscreen && (
+                <button
+                  type="button"
+                  onClick={onToggleGraphFullscreen}
+                  aria-label={graphFullscreen ? 'Exit full screen' : 'Enter full screen'}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#09101E]/95 border border-[#29384F] text-[#E2E8F0] shadow-lg active:bg-[#172842]"
+                >
+                  {graphFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Floating compact bottom-right Legend & Layers triggers */}
+          <div
+            className={`md:hidden fixed right-3 z-30 flex flex-col gap-2 pointer-events-auto ${
+              graphFullscreen
+                ? 'bottom-[max(1rem,env(safe-area-inset-bottom))]'
+                : 'bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => setMobileLayersOpen(true)}
+              aria-label="Open graph layers and controls"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#09101E]/95 border border-[#29384F] text-[#E2E8F0] shadow-xl active:bg-[#172842]"
+            >
+              <Layers className="w-5 h-5 text-[#9EB2CE]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileLegendOpen(true)}
+              aria-label="Open graph legend"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full bg-[#09101E]/95 border border-[#29384F] text-[#E2E8F0] shadow-xl active:bg-[#172842]"
+            >
+              <BookOpen className="w-5 h-5 text-[#9EB2CE]" />
+              {hasMobileFilters && (
+                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[#10B981]" />
+              )}
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* Desktop Persistent Collapsible Bottom Natural Language Search + Layer Controls (preserved intact >= 768px) */}
+      <div className="hidden md:flex absolute left-1/2 -translate-x-1/2 bottom-0 z-20 w-full max-w-[min(920px,96vw)] flex-col items-center max-h-[calc(100%-5rem)] pb-2.5 sm:pb-3 pointer-events-none">
         <div className="w-full min-h-0 overflow-y-auto overscroll-contain">
         {/* Suggested Queries Popover */}
         {showSuggestions && searchBarOpen && (
@@ -1162,6 +1520,480 @@ export const UniverseStage: React.FC<UniverseStageProps> = ({
 
 
       </div>
+
+      {/* Mobile Persistent Bottom Search Bar (safe-area aware, >=44px targets) */}
+      {!graphFullscreen && (
+        <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#060A13]/96 border-t border-[#1A2538] px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          {/* Active search compact line above bar in 2D/3D graph mode */}
+          {!isMobileText && nlResult && !mobileGraphSearchOpen && (
+            <button
+              type="button"
+              onClick={() => setMobileSummaryOpen(true)}
+              className="w-full mb-1.5 px-2.5 py-1 flex items-center justify-between gap-2 rounded-lg bg-[#0B1424] border border-[#243248] text-[11px] font-mono tabular-nums text-[#CBD5E1]"
+            >
+              <span className="truncate">
+                <span className="text-[#86EFAC] font-semibold">
+                  {nlResult.matchCount.toLocaleString('en-US')}
+                </span>{' '}
+                matches · {nlResult.contextCount.toLocaleString('en-US')} ctx
+              </span>
+              <span className="text-[#7E96B8] shrink-0">Details</span>
+            </button>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeNlSearch(nlDraft);
+            }}
+            className="flex items-center gap-1.5"
+          >
+            <div className="flex-1 min-w-0 flex items-center gap-1.5 rounded-xl bg-[#0C1526] border border-[#2C3F5E] pl-3 pr-1 min-h-[44px] focus-within:border-[#D4AF37]">
+              <Search className="w-4 h-4 text-[#7E96B8] shrink-0" aria-hidden="true" />
+              <input
+                value={nlDraft}
+                onChange={(e) => setNlDraft(e.target.value)}
+                onFocus={() => setMobileGraphSearchOpen(true)}
+                onBlur={() => setMobileGraphSearchOpen(false)}
+                placeholder="Search universe…"
+                aria-label="Search the scientific universe"
+                enterKeyHint="search"
+                className="flex-1 min-w-0 bg-transparent text-[15px] text-[#F1F5F9] outline-none placeholder:text-[#647896] py-2"
+              />
+              {(nlDraft || nlQuery) && (
+                <button
+                  type="button"
+                  onClick={clearAllSearchAndFilters}
+                  aria-label="Clear search"
+                  className="min-h-[40px] min-w-[36px] flex items-center justify-center rounded-lg text-[#8EA2BF] active:bg-white/10 shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              aria-label="Search"
+              className="min-h-[44px] px-3.5 rounded-xl bg-[#D4AF37] text-[#09101E] text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.98] transition-transform"
+            >
+              Go
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileSearchSettingsOpen(true)}
+              aria-label="Search settings and filters"
+              className={`relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border shrink-0 transition-colors ${
+                semanticEnabled
+                  ? 'bg-[#123B32] border-[#10B981] text-[#86EFAC]'
+                  : 'bg-[#0C1526] border-[#2C3F5E] text-[#CBD5E1]'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              {semanticEnabled && (
+                <span className="sr-only">Semantic search enabled</span>
+              )}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Mobile Search Settings Bottom Sheet (AI toggle, suggested queries, config, diagnostics) */}
+      <MobileBottomSheet
+        open={mobileSearchSettingsOpen}
+        onClose={() => setMobileSearchSettingsOpen(false)}
+        title="Search & settings"
+        subtitle="On-device search · no paid APIs"
+      >
+        {/* Local Semantic Search Toggle */}
+        <div className="flex items-start justify-between gap-3 rounded-xl bg-[#0C1526] border border-[#223047] p-3.5">
+          <div className="min-w-0 space-y-1">
+            <div className="flex items-center gap-1.5 text-sm font-medium text-[#F5EFE0]">
+              <Sparkles className="w-4 h-4 text-[#86EFAC] shrink-0" />
+              AI semantic search
+            </div>
+            <p className="text-xs text-[#9BB0CB] leading-relaxed">
+              Local open-source Potion 8M embedding model. Runs on your device ($0).
+            </p>
+            {semanticEnabled && semanticStatus && (
+              <p className="text-[11px] font-mono text-[#86EFAC]" role="status">
+                {semanticStatus}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={semanticEnabled}
+            onClick={() => setSemanticEnabled((v) => !v)}
+            className={`min-h-[44px] min-w-[60px] px-3 rounded-xl border text-xs font-semibold shrink-0 transition-colors ${
+              semanticEnabled
+                ? 'bg-[#123B32] border-[#10B981] text-[#86EFAC]'
+                : 'bg-[#101A2C] border-[#33465E] text-[#9BB0CB]'
+            }`}
+          >
+            {semanticEnabled ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        {/* Example queries */}
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium text-[#9BB0CB]">Example searches</h3>
+          <div className="flex flex-col gap-1.5">
+            {SUGGESTED_NL_QUERIES.map((sq) => (
+              <button
+                key={sq}
+                type="button"
+                onClick={() => executeNlSearch(sq)}
+                className="min-h-[44px] text-left px-3.5 py-2.5 rounded-xl bg-[#0C1526] border border-[#223047] text-[13px] text-[#E7ECF2] active:bg-[#172842] leading-snug"
+              >
+                {sq}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Quick access to Universe Settings & Diagnostics */}
+        <div className="pt-3 border-t border-[#1A2538] grid grid-cols-1 gap-2">
+          {onOpenMobileConfig && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchSettingsOpen(false);
+                onOpenMobileConfig();
+              }}
+              className="min-h-[48px] px-4 rounded-xl bg-[#0C1526] border border-[#243248] flex items-center justify-between gap-2 text-sm text-[#E7ECF2] active:bg-[#172842]"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Settings className="w-4 h-4 text-[#D4AF37]" />
+                Dataset &amp; classification
+              </span>
+              <span className="text-xs font-mono text-[#8EA2BF]">{mobileConfigSummary || ''}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSearchSettingsOpen(false);
+              setMobileDiagnosticsOpen(true);
+            }}
+            className="min-h-[48px] px-4 rounded-xl bg-[#0C1526] border border-[#243248] flex items-center justify-between gap-2 text-sm text-[#E7ECF2] active:bg-[#172842]"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Activity className="w-4 h-4 text-[#67E8F9]" />
+              Graph &amp; link diagnostics
+            </span>
+            <span className="text-xs font-mono text-[#8EA2BF] tabular-nums">
+              {(layout.diagnostics.renderedObservedLinks.total + renderedPubLinks).toLocaleString('en-US')} links
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearAllSearchAndFilters();
+              setMobileSearchSettingsOpen(false);
+            }}
+            className="min-h-[44px] px-4 rounded-xl border border-[#3B5275] flex items-center justify-center gap-2 text-sm text-[#CBD5E1] active:bg-[#172842]"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Reset search &amp; filters
+          </button>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Legend Bottom Sheet */}
+      <MobileBottomSheet
+        open={mobileLegendOpen}
+        onClose={() => setMobileLegendOpen(false)}
+        title={mode === '3d' ? '3D Universe legend' : '2D Network legend'}
+        subtitle="Shape = entity type · Color = discipline"
+      >
+        <UniverseLegend
+          inline
+          open={true}
+          onToggleOpen={() => setMobileLegendOpen(false)}
+          mode={mode}
+          layers={layers}
+          onToggleLayer={onToggleLayer}
+          filterDiscipline={filterDiscipline}
+          onSelectFilterDiscipline={setFilterDiscipline}
+          hiddenDisciplines={hiddenDisciplines}
+          onToggleHideDiscipline={handleToggleHideDiscipline}
+          filterKind={filterKind}
+          onSelectFilterKind={setFilterKind}
+          onClearAllFilters={() => {
+            setFilterDiscipline(null);
+            setHiddenDisciplines(new Set());
+            setFilterKind(null);
+          }}
+          disciplineCounts={layout.disciplineCounts}
+          classificationStats={layout.classificationStats}
+          classificationMode={classificationMode}
+          multidisciplinaryMode={multidisciplinaryMode}
+          provenanceBreakdown={layout.diagnostics.classificationBreakdown}
+          activeEngineVersion={layout.diagnostics.activeEngineVersion}
+        />
+      </MobileBottomSheet>
+
+      {/* Mobile Graph Layers & Controls Bottom Sheet */}
+      <MobileBottomSheet
+        open={mobileLayersOpen}
+        onClose={() => setMobileLayersOpen(false)}
+        title="Graph layers & controls"
+        subtitle={`${counts.visNodes.toLocaleString('en-US')} nodes · ${counts.visEdges.toLocaleString('en-US')} links`}
+      >
+        <div className="space-y-2">
+          <h3 className="text-xs font-medium text-[#9BB0CB]">Entity layers</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {entityButtons.map((b) => {
+              const active = layers[b.key];
+              return (
+                <button
+                  key={b.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onToggleLayer(b.key)}
+                  className={`min-h-[44px] px-3 rounded-xl border inline-flex items-center gap-2 text-xs font-medium transition-colors ${
+                    active
+                      ? 'bg-[#172842] border-[#3B5275] text-white'
+                      : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+                  }`}
+                >
+                  <EntityShapeGlyph kind={b.kind} color={active ? '#E2E8F0' : '#64748B'} size={13} />
+                  {b.label}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => onToggleLayer('publications')}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                layers.publications ? 'bg-[#172842] border-[#3B5275] text-white' : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              {pubLoading ? 'Loading…' : 'Publications'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleLayer('questions')}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                layers.questions ? 'bg-[#172842] border-[#3B5275] text-white' : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              Questions
+            </button>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#1A2538] space-y-2">
+          <h3 className="text-xs font-medium text-[#9BB0CB]">Link layers</h3>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onToggleLayer('observedLinks')}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                layers.observedLinks ? 'bg-[#172842] border-[#3B5275] text-white' : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              Observed links
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleLayer('matchmakingLinks')}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                layers.matchmakingLinks ? 'bg-[#122D24] border-[#10B981]/60 text-[#86EFAC]' : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              Potential matches
+            </button>
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-[#1A2538] space-y-3">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[#9BB0CB]">Unclassified project visibility</span>
+            <select
+              value={unclassifiedDisplay}
+              onChange={(e) => setUnclassifiedDisplay(e.target.value as UnclassifiedDisplay)}
+              className="w-full min-h-[44px] rounded-xl border border-[#29384F] bg-[#0C1526] px-3 text-sm text-[#E7ECF2]"
+            >
+              <option value="subdued">Subdued</option>
+              <option value="all">Show all</option>
+              <option value="hidden">Hide projects</option>
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onToggleReducedMotion}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                reducedMotion ? 'border-[#67E8F9] text-[#67E8F9] bg-[#0D1E2E]' : 'border-[#29384F] text-[#CBD5E1] bg-[#0C1526]'
+              }`}
+            >
+              Motion: {reducedMotion ? 'Reduced' : 'On'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMultidisciplinaryMode((v) => !v)}
+              aria-pressed={multidisciplinaryMode}
+              className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                multidisciplinaryMode ? 'border-[#8B5CF6] text-[#DDD6FE] bg-[#211A36]' : 'border-[#29384F] text-[#CBD5E1] bg-[#0C1526]'
+              }`}
+            >
+              Multi-disc: {multidisciplinaryMode ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          {nlResult && (
+            <button
+              type="button"
+              onClick={() => setSearchHideUnrelated((v) => !v)}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-[#29384F] bg-[#0C1526] text-xs font-medium text-[#E7ECF2]"
+            >
+              {searchHideUnrelated ? 'Show dimmed non-matches' : 'Hide unrelated nodes'}
+            </button>
+          )}
+        </div>
+
+        <div className="pt-3 border-t border-[#1A2538] space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setClassificationMode('phase2b_inferred')}
+              aria-pressed={classificationMode === 'phase2b_inferred'}
+              className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-medium ${
+                classificationMode === 'phase2b_inferred'
+                  ? 'bg-[#172842] border-[#3B5275] text-white'
+                  : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              Source + Inferred
+            </button>
+            <button
+              type="button"
+              onClick={() => setClassificationMode('source_only')}
+              aria-pressed={classificationMode === 'source_only'}
+              className={`min-h-[44px] px-2.5 rounded-xl border text-xs font-medium ${
+                classificationMode === 'source_only'
+                  ? 'bg-[#172842] border-[#3B5275] text-white'
+                  : 'bg-[#0C1526] border-[#1E2B3E] text-[#8EA2BF]'
+              }`}
+            >
+              Source only
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileLayersOpen(false);
+              setMobileDiagnosticsOpen(true);
+            }}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-[#243248] bg-[#0C1526] flex items-center justify-center gap-2 text-xs text-[#67E8F9]"
+          >
+            <Activity className="w-4 h-4" />
+            View graph diagnostics
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearAllSearchAndFilters();
+              setMobileLayersOpen(false);
+            }}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-[#3B5275] flex items-center justify-center gap-2 text-xs font-medium text-white"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Reset Universe
+          </button>
+        </div>
+      </MobileBottomSheet>
+
+      {/* Mobile Diagnostics Bottom Sheet */}
+      <MobileBottomSheet
+        open={mobileDiagnosticsOpen}
+        onClose={() => setMobileDiagnosticsOpen(false)}
+        title="Diagnostics"
+        subtitle="Observed links & classification provenance"
+      >
+        <UniverseDiagnosticsPanel
+          inline
+          open={true}
+          onToggleOpen={() => setMobileDiagnosticsOpen(false)}
+          diagnostics={layout.diagnostics}
+          renderedPubLinks={renderedPubLinks}
+        />
+      </MobileBottomSheet>
+
+      {/* Mobile 2D/3D Search Summary Sheet */}
+      {!isMobileText && nlResult && (
+        <MobileBottomSheet
+          open={mobileSummaryOpen}
+          onClose={() => setMobileSummaryOpen(false)}
+          title={`${nlResult.matchCount.toLocaleString('en-US')} match${nlResult.matchCount === 1 ? '' : 'es'}`}
+          subtitle={
+            nlResult.contextCount > 0
+              ? `${nlResult.contextCount.toLocaleString('en-US')} contextual connections`
+              : 'Direct search matches'
+          }
+        >
+          <div className="space-y-2 text-sm text-[#CBD5E1]">
+            <p className="text-xs text-[#9BB0CB]">
+              {Object.entries(nlResult.matchCounts)
+                .map(([kind, count]) => `${count.toLocaleString('en-US')} ${kind === 'opportunity' ? 'opportunities' : kind === 'institution' ? 'orgs' : kind + 's'}`)
+                .join(' · ')}
+            </p>
+            {dataset.coverage && (
+              <p className="text-xs text-[#7E96B8]">
+                {dataset.coverage.isFullArchive
+                  ? 'Full archive loaded.'
+                  : `Loaded coverage: ${dataset.coverage.percent}% of ${dataset.coverage.availableInternational.toLocaleString('en-US')} international records.`}
+              </p>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSummaryOpen(false);
+                handleSwitchMode('text');
+              }}
+              className="min-h-[44px] rounded-xl bg-[#E7ECF2] text-[#09101E] text-sm font-semibold"
+            >
+              View results in Text Mode
+            </button>
+            {nlQuery && (
+              <button
+                type="button"
+                onClick={() => onToggleSaveSearch(nlQuery)}
+                className="min-h-[44px] rounded-xl border border-[#29384F] bg-[#0C1526] text-sm text-[#F5EFE0] inline-flex items-center justify-center gap-2"
+              >
+                <Bookmark className="w-4 h-4" />
+                {isCurrentSearchSaved ? 'Saved search' : 'Save search'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setSearchHideUnrelated((v) => !v)}
+              className="min-h-[44px] rounded-xl border border-[#29384F] bg-[#0C1526] text-sm text-[#CBD5E1]"
+            >
+              {searchHideUnrelated ? 'Show dimmed nodes' : 'Hide unrelated nodes'}
+            </button>
+            <button
+              type="button"
+              onClick={clearAllSearchAndFilters}
+              className="min-h-[44px] rounded-xl border border-[#3B5275] text-sm text-white inline-flex items-center justify-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Reset Universe
+            </button>
+          </div>
+        </MobileBottomSheet>
+      )}
     </div>
   );
 };

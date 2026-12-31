@@ -45,6 +45,7 @@ type JoinedPhase2Index = Phase2cdIndex & { phase2g?: Phase2gIndex };
 import { EntityInspector } from './components/EntityInspector';
 import { SavedView } from './components/SavedView';
 import { EcosystemIntelligence } from './components/EcosystemIntelligence';
+import { MobileUniverseConfig } from './components/MobileUniverseConfig';
 
 type UnifiedView = 'universe' | 'discover' | 'saved';
 
@@ -199,6 +200,15 @@ function CommonsApp() {
     return storedSelectedEntity;
   }, [storedSelectedEntity, dataset]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileConfigOpen, setMobileConfigOpen] = useState(false);
+  const [graphFullscreen, setGraphFullscreen] = useState(false);
+
+  // Automatically exit graph fullscreen when switching to Text mode or leaving Universe view
+  useEffect(() => {
+    if (view !== 'universe' || universeMode === 'text') {
+      setGraphFullscreen(false);
+    }
+  }, [view, universeMode]);
 
   const cmdSeqRef = useRef(0);
   const [runQueryCommand, setRunQueryCommand] = useState<{ seq: number; query: string } | null>(null);
@@ -485,117 +495,212 @@ function CommonsApp() {
     );
   }
 
-  return (
-    <div className={`flex flex-col bg-[#060A13] text-[#E7ECF2] ${view === 'universe' ? 'h-dvh overflow-hidden' : 'min-h-screen'}`}>
-      {/* Minimal Top Navigation Bar (zero backdrop-blur over WebGL) */}
-      <header className="sticky top-0 z-30 h-14 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-6 border-b bg-[#060A13] border-[#1A2538] text-[#E7ECF2]">
-        <button
-          type="button"
-          onClick={() => setView('universe')}
-          className="font-serif text-lg font-medium tracking-tight whitespace-nowrap shrink-0 text-[#F5EFE0]"
-        >
-          Analogue Commons
-        </button>
+  const classificationVersionLabel = classificationIndex
+    ? 'phase2cVersion' in classificationIndex.manifest
+      ? (classificationIndex as JoinedPhase2Index).phase2g
+        ? 'Phase 2H (C/D/G)'
+        : 'Phase 2C + 2D CPU (2G unavailable)'
+      : 'Phase 2B (fallback)'
+    : 'ASEH';
 
-        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 text-[13.5px] font-medium">
-          {navItems.map((item) => {
-            const active = view === item.id;
-            return (
+  const isMobileTextMode = view === 'universe' && universeMode === 'text';
+
+  return (
+    <div
+      className={`flex flex-col bg-[#060A13] text-[#E7ECF2] ${
+        view === 'universe'
+          ? isMobileTextMode
+            ? 'min-h-dvh md:h-dvh md:overflow-hidden'
+            : 'h-dvh overflow-hidden'
+          : 'min-h-dvh'
+      }`}
+    >
+      {/* Minimal Top Navigation Bar (zero backdrop-blur over WebGL) */}
+      {!graphFullscreen && (
+        <header className="sticky top-0 z-30 shrink-0 pt-safe border-b bg-[#060A13] border-[#1A2538] text-[#E7ECF2]">
+          <div className="h-12 md:h-14 px-3.5 sm:px-6 flex items-center justify-between gap-4 md:gap-6">
+            <button
+              type="button"
+              onClick={() => {
+                setView('universe');
+                setMobileMenuOpen(false);
+              }}
+              className="font-serif text-[17px] md:text-lg font-medium tracking-tight whitespace-nowrap shrink-0 text-[#F5EFE0] min-h-[44px] flex items-center"
+            >
+              Analogue Commons
+            </button>
+
+            <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8 text-[13.5px] font-medium">
+              {navItems.map((item) => {
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setView(item.id)}
+                    className={`relative py-1 whitespace-nowrap shrink-0 transition-colors ${
+                      active ? 'text-[#F5EFE0]' : 'text-[#7E96B8] hover:text-[#F5EFE0]'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute left-0 right-0 -bottom-[17px] h-[2px] bg-[#D4AF37]" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden md:inline font-mono text-[10px] text-[#6E83A0] tabular-nums">
+                ASEH · {dataset.snapshot}{dataset.expansion ? ' + expansion' : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                aria-expanded={mobileMenuOpen}
+                className="md:hidden min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-lg text-[#E7ECF2] hover:bg-white/10 active:bg-white/15"
+              >
+                {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && !graphFullscreen && (
+        <div
+          className="md:hidden fixed inset-0 z-40 flex flex-col"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileMenuOpen(false)}
+            className="backdrop-fade-in fixed inset-0 bg-black/60"
+          />
+          <nav className="relative z-10 mt-[calc(3rem+env(safe-area-inset-top,0px))] border-b px-3 py-2 flex flex-col gap-1 bg-[#09101E] border-[#1A2538] text-[#E7ECF2] shadow-2xl">
+            {navItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setView(item.id)}
-                className={`relative py-1 whitespace-nowrap shrink-0 transition-colors ${
-                  active ? 'text-[#F5EFE0]' : 'text-[#7E96B8] hover:text-[#F5EFE0]'
+                onClick={() => {
+                  setView(item.id);
+                  setMobileMenuOpen(false);
+                }}
+                className={`min-h-[44px] text-left px-3.5 py-2.5 text-[15px] rounded-lg transition-colors ${
+                  view === item.id
+                    ? 'bg-[#162338] font-medium text-[#F5EFE0]'
+                    : 'text-[#B7C7DC] active:bg-[#111C2F]'
                 }`}
               >
                 {item.label}
-                {active && (
-                  <span className="absolute left-0 right-0 -bottom-[17px] h-[2px] bg-[#D4AF37]" />
-                )}
               </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:inline font-mono text-[10px] text-[#6E83A0] tabular-nums">
-            ASEH · {dataset.snapshot}{dataset.expansion ? " + expansion" : ""}
-          </span>
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            aria-label="Toggle menu"
-            className="md:hidden p-2 rounded-md hover:bg-white/10"
-          >
-            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-b px-4 py-2.5 flex flex-col gap-1 z-30 bg-[#09101E] border-[#1A2538] text-[#E7ECF2]">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setView(item.id);
-                setMobileMenuOpen(false);
-              }}
-              className={`text-left px-3 py-2 text-sm rounded-md ${
-                view === item.id ? 'bg-[#162338] font-medium text-[#F5EFE0]' : 'opacity-80'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+            ))}
+            <div className="mt-1 pt-2 px-3.5 pb-1 border-t border-[#1A2538] flex items-center justify-between text-[11px] font-mono text-[#7E96B8] tabular-nums">
+              <span>ASEH · {dataset.snapshot}{dataset.expansion ? ' + intl' : ''}</span>
+              <span>{coveragePercent}% loaded</span>
+            </div>
+          </nav>
         </div>
       )}
 
       {/* Main Content */}
-      <main className={`flex-1 flex flex-col min-h-0 ${view === 'universe' ? 'overflow-hidden' : ''}`}>
+      <main
+        className={`flex-1 flex flex-col min-h-0 ${
+          view === 'universe'
+            ? isMobileTextMode
+              ? 'md:overflow-hidden'
+              : 'overflow-hidden'
+            : ''
+        }`}
+      >
         {view === 'universe' && (
-          <div className="flex-1 min-h-0 flex flex-col">
-            <DataCoverageControl
-              dataset={dataset}
-              displayStats={displayStats}
-              percent={coveragePercent}
-              loading={coverageLoading}
-              progress={coverageProgress}
-              error={batchError}
-              cacheStats={cacheStats}
-              onSelectCoverage={(pct) => void handleSelectCoverage(pct)}
-              onCancelLoad={handleCancelCoverage}
-              onClearCache={() => void handleClearCache()}
-              onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
-            />
-            <ClassificationControl dataset={dataset} mode={classificationMode} onChange={setClassificationMode}
-              status={classificationStatus} onRetry={initClassification} version={classificationIndex ? ('phase2cVersion' in classificationIndex.manifest ? ((classificationIndex as JoinedPhase2Index).phase2g ? 'Phase 2H (C/D/G)' : 'Phase 2C + 2D CPU (2G unavailable)') : 'Phase 2B (fallback)') : 'ASEH'} />
-            <div className="flex-1 min-h-0 relative">
-            <UniverseStage
-              dataset={dataset}
-              localQuestions={localQuestions}
-              livePublications={livePublications}
-              pubLoading={pubLoading}
-              layers={universeLayers}
-              onToggleLayer={handleToggleUniverseLayer}
-              selectedEntity={selectedEntity}
-              onSelectEntity={setSelectedEntity}
-              savedSearches={savedSearches}
-              onToggleSaveSearch={handleToggleSaveSearch}
-              runQueryCommand={runQueryCommand}
-              focusEntityCommand={focusEntityCommand}
-              mode={universeMode}
-              onChangeMode={setUniverseMode}
-              webglSupported={webglSupported}
-              reducedMotion={reducedMotion}
-              onToggleReducedMotion={() => setReducedMotion((r) => !r)}
-              onDisplayStatsChange={setDisplayStats}
-              sidecarTick={sidecarTick}
-              onClassificationSync={handleLayoutClassificationSync}
-            />
+          <div className={`flex-1 min-h-0 flex flex-col ${isMobileTextMode ? '' : ''}`}>
+            {/* Desktop Coverage & Classification Bars (preserved intact >= 768px) */}
+            <div className="hidden md:block shrink-0">
+              <DataCoverageControl
+                dataset={dataset}
+                displayStats={displayStats}
+                percent={coveragePercent}
+                loading={coverageLoading}
+                progress={coverageProgress}
+                error={batchError}
+                cacheStats={cacheStats}
+                onSelectCoverage={(pct) => void handleSelectCoverage(pct)}
+                onCancelLoad={handleCancelCoverage}
+                onClearCache={() => void handleClearCache()}
+                onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
+              />
+              <ClassificationControl
+                dataset={dataset}
+                mode={classificationMode}
+                onChange={setClassificationMode}
+                status={classificationStatus}
+                onRetry={initClassification}
+                version={classificationVersionLabel}
+              />
+            </div>
+
+            {/* Mobile Unified Compact Config Bar + Bottom Sheet (< 768px) */}
+            {!graphFullscreen && (
+              <MobileUniverseConfig
+                dataset={dataset}
+                displayStats={displayStats}
+                percent={coveragePercent}
+                loading={coverageLoading}
+                progress={coverageProgress}
+                error={batchError}
+                cacheStats={cacheStats}
+                onSelectCoverage={(pct) => void handleSelectCoverage(pct)}
+                onCancelLoad={handleCancelCoverage}
+                onClearCache={() => void handleClearCache()}
+                onSelectLegacyBatch={(batchId) => void switchBatch(batchId)}
+                classificationMode={classificationMode}
+                onChangeClassificationMode={setClassificationMode}
+                classificationStatus={classificationStatus}
+                onRetryClassification={initClassification}
+                classificationVersion={classificationVersionLabel}
+                open={mobileConfigOpen}
+                onOpenChange={setMobileConfigOpen}
+                hideTrigger={universeMode !== 'text'}
+              />
+            )}
+
+            <div className={`flex-1 min-h-0 relative ${isMobileTextMode ? 'flex flex-col' : ''}`}>
+              <UniverseStage
+                dataset={dataset}
+                localQuestions={localQuestions}
+                livePublications={livePublications}
+                pubLoading={pubLoading}
+                layers={universeLayers}
+                onToggleLayer={handleToggleUniverseLayer}
+                selectedEntity={selectedEntity}
+                onSelectEntity={setSelectedEntity}
+                savedSearches={savedSearches}
+                onToggleSaveSearch={handleToggleSaveSearch}
+                savedState={savedState}
+                onSetStatus={handleSetStatus}
+                runQueryCommand={runQueryCommand}
+                focusEntityCommand={focusEntityCommand}
+                mode={universeMode}
+                onChangeMode={setUniverseMode}
+                webglSupported={webglSupported}
+                reducedMotion={reducedMotion}
+                onToggleReducedMotion={() => setReducedMotion((r) => !r)}
+                onDisplayStatsChange={setDisplayStats}
+                sidecarTick={sidecarTick}
+                onClassificationSync={handleLayoutClassificationSync}
+                mobileConfigSummary={`${coveragePercent}% · ${classificationMode === 'conservative' ? 'Conservative' : classificationMode === 'balanced' ? 'Balanced' : 'Exploratory'}`}
+                onOpenMobileConfig={() => setMobileConfigOpen(true)}
+                onCollapseMobileConfig={() => setMobileConfigOpen(false)}
+                graphFullscreen={graphFullscreen}
+                onToggleGraphFullscreen={() => setGraphFullscreen((f) => !f)}
+              />
             </div>
           </div>
         )}

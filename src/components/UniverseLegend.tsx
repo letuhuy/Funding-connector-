@@ -34,6 +34,7 @@ interface UniverseLegendProps {
     unclassified: number;
   };
   activeEngineVersion?: string;
+  inline?: boolean;
 }
 
 const ENTITY_LEGEND_ITEMS: Array<{
@@ -69,69 +70,60 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
   multidisciplinaryMode = false,
   provenanceBreakdown,
   activeEngineVersion,
+  inline = false,
 }) => {
   const hasFilters =
     filterDiscipline !== null || filterKind !== null || hiddenDisciplines.size > 0;
 
-  return (
-    <div className="flex flex-col items-end" aria-label="Graph legend and filters">
-      {/* Compact unobtrusive collapsed button (always visible to reopen) */}
-      <button
-        type="button"
-        onClick={onToggleOpen}
-        aria-expanded={open}
-        aria-controls="universe-legend-panel"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#09101E] border border-[#29384F] text-[11px] font-medium text-[#E2E8F0] hover:bg-[#132035] hover:border-[#3D5578] transition-colors shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
-      >
-        <BookOpen className="w-3.5 h-3.5 text-[#9EB2CE]" aria-hidden="true" />
-        <span>Legend</span>
-        {hasFilters && !open && (
-          <span
-            className="w-1.5 h-1.5 rounded-full bg-[#10B981]"
-            title="Active filters preserved"
-            aria-label="Filters active"
-          />
-        )}
-      </button>
-
-      {/* Smoothly animated collapsible drawer (solid dark surface — zero backdrop-filter over WebGL) */}
-      <div
-        id="universe-legend-panel"
-        aria-hidden={!open}
-        className={`grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out origin-top-right ${
-          open
-            ? 'grid-rows-[1fr] opacity-100 translate-y-0 mt-1.5 pointer-events-auto'
-            : 'grid-rows-[0fr] opacity-0 -translate-y-1 mt-0 pointer-events-none'
-        }`}
-      >
-        <div className="overflow-hidden">
-          <div className="w-[262px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-236px)] overflow-y-auto commons-scroll rounded-lg bg-[#09101E]/96 border border-[#243248] p-3 shadow-2xl space-y-3 text-[#CBD5E1]">
-            {/* Header + Reset */}
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1B2639]">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#9EB2CE]">
-                {mode === '3d' ? '3D Universe Key' : '2D Network Key'}
-              </span>
-              <div className="flex items-center gap-1">
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={onClearAllFilters}
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono text-[#E2E8F0] bg-[#162742] hover:bg-[#1E3559]"
-                    aria-label="Clear all legend filters"
-                  >
-                    Reset
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onToggleOpen}
-                  aria-label="Collapse legend"
-                  className="p-0.5 rounded text-[#7A8EA8] hover:text-white hover:bg-[#162236]"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+  const panelBody = (
+    <div
+      className={
+        inline
+          ? 'w-full space-y-4 text-[#CBD5E1]'
+          : 'w-[262px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-236px)] overflow-y-auto commons-scroll rounded-lg bg-[#09101E]/96 border border-[#243248] p-3 shadow-2xl space-y-3 text-[#CBD5E1]'
+      }
+    >
+      {/* Header + Reset (hidden in inline sheet because sheet provides header) */}
+      {!inline ? (
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1B2639]">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#9EB2CE]">
+            {mode === '3d' ? '3D Universe Key' : '2D Network Key'}
+          </span>
+          <div className="flex items-center gap-1">
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={onClearAllFilters}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono text-[#E2E8F0] bg-[#162742] hover:bg-[#1E3559]"
+                aria-label="Clear all legend filters"
+              >
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleOpen}
+              aria-label="Collapse legend"
+              className="p-0.5 rounded text-[#7A8EA8] hover:text-white hover:bg-[#162236]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        hasFilters && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[#9EB2CE]">Active filters applied</span>
+            <button
+              type="button"
+              onClick={onClearAllFilters}
+              className="min-h-[40px] px-3 rounded-lg text-xs font-medium text-[#E2E8F0] bg-[#162742] hover:bg-[#1E3559]"
+            >
+              Reset filters
+            </button>
+          </div>
+        )
+      )}
 
             {/* 1. Entity Types & Shapes (highlight OR hide/show) */}
             <div>
@@ -154,7 +146,9 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                         type="button"
                         onClick={() => onSelectFilterKind(isHighlighted ? null : item.kind)}
                         aria-pressed={isHighlighted}
-                        className={`flex-1 flex items-center justify-between gap-2 text-left text-[11px] min-w-0 py-0.5 ${
+                        className={`flex-1 flex items-center justify-between gap-2 text-left min-w-0 ${
+                          inline ? 'min-h-[44px] text-[13px] py-2' : 'text-[11px] py-0.5'
+                        } ${
                           isHighlighted
                             ? 'text-white font-medium'
                             : !isLayerVisible || isDimmed
@@ -170,7 +164,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                           />
                           <span className="truncate">{item.label}</span>
                         </span>
-                        <span className="font-mono text-[9px] text-[#6E829E] shrink-0">
+                        <span className={`font-mono text-[#6E829E] shrink-0 ${inline ? 'text-[10.5px]' : 'text-[9px]'}`}>
                           {mode === '3d' ? item.shape3D : item.shape2D}
                         </span>
                       </button>
@@ -179,13 +173,15 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                         onClick={() => onToggleLayer(item.layerKey)}
                         aria-label={`${isLayerVisible ? 'Hide' : 'Show'} ${item.label}`}
                         title={`${isLayerVisible ? 'Hide' : 'Show'} layer`}
-                        className={`p-1 rounded transition-colors shrink-0 ${
+                        className={`rounded transition-colors shrink-0 flex items-center justify-center ${
+                          inline ? 'min-h-[44px] min-w-[44px]' : 'p-1'
+                        } ${
                           isLayerVisible
                             ? 'text-[#7A8EA8] hover:text-white'
                             : 'text-[#475569] hover:text-[#CBD5E1]'
                         }`}
                       >
-                        {isLayerVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                        {isLayerVisible ? <Eye className={inline ? 'w-4 h-4' : 'w-3 h-3'} /> : <EyeOff className={inline ? 'w-4 h-4' : 'w-3 h-3'} />}
                       </button>
                     </div>
                   );
@@ -214,7 +210,9 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                         type="button"
                         onClick={() => onSelectFilterDiscipline(isHighlighted ? null : d.id)}
                         aria-pressed={isHighlighted}
-                        className={`flex-1 flex items-center justify-between gap-2 text-left text-[10.5px] min-w-0 py-0.5 ${
+                        className={`flex-1 flex items-center justify-between gap-2 text-left min-w-0 ${
+                          inline ? 'min-h-[44px] text-[13px] py-2' : 'text-[10.5px] py-0.5'
+                        } ${
                           isHighlighted
                             ? 'text-white font-medium'
                             : isDimmed
@@ -231,7 +229,7 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                             {d.id === 'unclassified' ? 'Unclassified (status)' : d.shortLabel}
                           </span>
                         </span>
-                        <span className="font-mono text-[9.5px] tabular-nums text-[#6E829E] shrink-0">
+                        <span className={`font-mono tabular-nums text-[#6E829E] shrink-0 ${inline ? 'text-[11px]' : 'text-[9.5px]'}`}>
                           {(disciplineCounts[d.id] || 0).toLocaleString('en-US')}
                         </span>
                       </button>
@@ -240,13 +238,15 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                         onClick={() => onToggleHideDiscipline(d.id)}
                         aria-label={`${isHidden ? 'Show' : 'Hide'} ${d.label}`}
                         title={`${isHidden ? 'Show' : 'Hide'} discipline`}
-                        className={`p-1 rounded transition-colors shrink-0 ${
+                        className={`rounded transition-colors shrink-0 flex items-center justify-center ${
+                          inline ? 'min-h-[44px] min-w-[44px]' : 'p-1'
+                        } ${
                           isHidden
                             ? 'text-[#475569] hover:text-[#CBD5E1]'
                             : 'text-[#7A8EA8] hover:text-white'
                         }`}
                       >
-                        {isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        {isHidden ? <EyeOff className={inline ? 'w-4 h-4' : 'w-3 h-3'} /> : <Eye className={inline ? 'w-4 h-4' : 'w-3 h-3'} />}
                       </button>
                     </div>
                   );
@@ -315,8 +315,45 @@ export const UniverseLegend: React.FC<UniverseLegendProps> = ({
                 {(provenanceBreakdown?.unclassified ?? classificationStats.missingProjects).toLocaleString('en-US')}
               </div>
             </div>
-          </div>
-        </div>
+    </div>
+  );
+
+  if (inline) {
+    return panelBody;
+  }
+
+  return (
+    <div className="flex flex-col items-end" aria-label="Graph legend and filters">
+      {/* Compact unobtrusive collapsed button (always visible to reopen) */}
+      <button
+        type="button"
+        onClick={onToggleOpen}
+        aria-expanded={open}
+        aria-controls="universe-legend-panel"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#09101E] border border-[#29384F] text-[11px] font-medium text-[#E2E8F0] hover:bg-[#132035] hover:border-[#3D5578] transition-colors shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
+      >
+        <BookOpen className="w-3.5 h-3.5 text-[#9EB2CE]" aria-hidden="true" />
+        <span>Legend</span>
+        {hasFilters && !open && (
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[#10B981]"
+            title="Active filters preserved"
+            aria-label="Filters active"
+          />
+        )}
+      </button>
+
+      {/* Smoothly animated collapsible drawer (solid dark surface — zero backdrop-filter over WebGL) */}
+      <div
+        id="universe-legend-panel"
+        aria-hidden={!open}
+        className={`grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out origin-top-right ${
+          open
+            ? 'grid-rows-[1fr] opacity-100 translate-y-0 mt-1.5 pointer-events-auto'
+            : 'grid-rows-[0fr] opacity-0 -translate-y-1 mt-0 pointer-events-none'
+        }`}
+      >
+        <div className="overflow-hidden">{panelBody}</div>
       </div>
     </div>
   );

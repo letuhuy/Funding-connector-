@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { AsehDataset, SelectedEntity, SavedState, ItemActionStatus } from '../types/commons';
 import { discoverEcosystem, scopeText, rankCalls, type DiscoveryResult, type DiscoveryQuery, type CallHit, type EntityHit, type ProjectHit, type ResearchEvidence } from '../data/ecosystemIntelligence';
-import { Search, ArrowUpRight, Bookmark, Telescope, Users, Landmark, Building2, TrendingUp, FileText, ArrowRight } from 'lucide-react';
+import { Search, ArrowUpRight, Bookmark, Telescope, Users, Landmark, Building2, TrendingUp, FileText, ArrowRight, SlidersHorizontal } from 'lucide-react';
+import { MobileBottomSheet } from './MobileBottomSheet';
 
 type Tab = 'calls'|'funders'|'scientists'|'organizations'|'projects'|'trends';
-const control='w-full rounded-lg border border-[#314159] bg-[#0C1523] px-3 py-2.5 text-sm text-[#E7ECF2] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/70';
+const control='w-full rounded-lg border border-[#314159] bg-[#0C1523] px-3 py-2.5 text-[15px] md:text-sm text-[#E7ECF2] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]/70';
 const panel='rounded-xl border border-[#253348] bg-[#0C1421]';
 const muted='text-[#95ABC3]';
-const smallBtn='inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#334761] px-3 py-2 text-xs text-[#D6E3F2] hover:bg-[#1A2B42]';
+const smallBtn='min-h-[44px] md:min-h-0 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#334761] px-3 py-2 text-xs text-[#D6E3F2] hover:bg-[#1A2B42]';
 const money=(v:string|number|null|undefined,currency:string|null|undefined)=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?'not reported':`${currency||'Currency unreported'} ${Number(v).toLocaleString('en-US',{maximumFractionDigits:2})}${Number(v)===0?' (verify)':''}`;
 const fitLabel={overlap:'Within reported range',outside:'Outside reported range',unknown:'Budget fit unverified',not_requested:''};
 const n=(v:number)=>v.toLocaleString('en-US');
@@ -34,18 +35,25 @@ export function EcosystemIntelligence({dataset,classificationLabel,savedState,on
   const [result,setResult]=useState<DiscoveryResult|null>(null),[tab,setTab]=useState<Tab>('calls'),[callTab,setCallTab]=useState<'posted'|'watch'>('posted');
   const [sort,setSort]=useState<'relevance'|'deadline'|'amount'>('relevance'),[hideOutside,setHideOutside]=useState(false);
   const [running,setRunning]=useState(false),[progress,setProgress]=useState(0),[error,setError]=useState('');
+  const [sortSheetOpen,setSortSheetOpen]=useState(false);
   const run=useRef<AbortController|null>(null);
+  const resultsRef=useRef<HTMLElement|null>(null);
   // Invalidation prevents results from one coverage or classification mode being silently reused.
   useEffect(()=>{ run.current?.abort(); run.current=null; setResult(null);setRunning(false);setError(''); return ()=>{run.current?.abort();run.current=null;}; },[dataset,classificationLabel]);
   async function search(e:FormEvent) {
     e.preventDefault();run.current?.abort();setError('');
     if(!topic.trim()){setError('Enter a research topic or question.');return;}
     if(budget.trim()&&(!Number.isFinite(Number(budget))||Number(budget)<=0)){setError('Enter a positive budget or leave it blank.');return;}
+    setOptionsOpen(false);
+    if(typeof document!=='undefined'&&document.activeElement instanceof HTMLElement)document.activeElement.blur();
     const controller=new AbortController();run.current=controller;setRunning(true);setProgress(0);setResult(null);
     const q:DiscoveryQuery={topic:topic.trim(),methods:methods.trim(),budget:budget.trim()?Number(budget):null,currency,eligibilityTerm:eligibility.trim(),minTopicCoverage:Number(threshold)};
     try {
       const r=await discoverEcosystem(dataset,q,{signal:controller.signal,progress:setProgress});
-      if(run.current===controller){setResult(r);setTab('calls');setCallTab(r.postedCount||!r.watchCount?'posted':'watch');setSort('relevance');}
+      if(run.current===controller){
+        setResult(r);setTab('calls');setCallTab(r.postedCount||!r.watchCount?'posted':'watch');setSort('relevance');
+        window.setTimeout(()=>resultsRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),80);
+      }
     }catch(err){if(run.current===controller&&!controller.signal.aborted)setError(err instanceof Error?err.message:'Discovery failed.');}
     finally{if(run.current===controller){setRunning(false);run.current=null;}}
   }
@@ -86,35 +94,59 @@ export function EcosystemIntelligence({dataset,classificationLabel,savedState,on
     return rankCalls(a,b);
   }):[];
   const empty=(message:string)=><div className={panel+' px-5 py-9 text-center text-sm text-[#9CB1CA]'}>{message}</div>;
-  return <div className="max-w-6xl mx-auto w-full px-4 sm:px-8 py-7 sm:py-10 space-y-5 min-w-0">
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><div className="text-xs font-medium text-[#C8AB65] uppercase tracking-widest">Scientific ecosystem intelligence</div><h1 className="font-serif text-3xl sm:text-4xl text-[#F5EFE0] mt-1">Discover your next connection</h1><p className="mt-2 text-sm text-[#9CB1CA] max-w-2xl">Find grants, research teams, institutions, and funders through evidence in the scientific universe.</p></div>
-      <button onClick={onUniverse} className={smallBtn}>Universe &amp; data coverage <ArrowUpRight size={14}/></button>
+  return <div className="max-w-6xl mx-auto w-full px-3.5 sm:px-8 py-4 sm:py-10 pb-[max(2rem,env(safe-area-inset-bottom))] space-y-4 sm:space-y-5 min-w-0">
+    <header className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <div className="hidden sm:block text-xs font-medium text-[#C8AB65] uppercase tracking-widest">Scientific ecosystem intelligence</div>
+        <h1 className="font-serif text-2xl sm:text-4xl text-[#F5EFE0] sm:mt-1 leading-tight">Discover</h1>
+        <p className="hidden sm:block mt-2 text-sm text-[#9CB1CA] max-w-2xl">Find grants, research teams, institutions, and funders through evidence in the scientific universe.</p>
+      </div>
+      <button onClick={onUniverse} className={smallBtn}>Universe <ArrowUpRight size={14}/></button>
     </header>
-    <div className="text-xs text-[#95ABC3]">{scopeText(dataset)} · {n(dataset.opportunities.length)} call records · {classificationLabel} · snapshot {dataset.snapshot}</div>
-    <form className={panel+' p-4 sm:p-6 space-y-4'} onSubmit={search}>
-      <label className="block space-y-2 text-sm font-medium"><span>What research are you pursuing?</span><textarea required value={topic} onChange={e=>setTopic(e.target.value)} rows={2} maxLength={1400} className={control+' resize-y'} placeholder="e.g. biological anthropology, human evolution, and archaeological evidence"/></label>
-      <div className="flex flex-wrap gap-2">{['Archaeology','Anthropology','Climate adaptation','Neuroscience'].map(t=><button key={t} type="button" onClick={()=>setTopic(t)} className="rounded-full border border-[#334761] px-3 py-1.5 text-xs text-[#ACC0D6] hover:bg-[#1A2B42]">{t}</button>)}</div>
-      <button type="button" onClick={()=>setOptionsOpen(!optionsOpen)} aria-expanded={optionsOpen} className="text-sm text-[#D4B978] hover:underline">{optionsOpen?'− Hide preferences':'+ Refine methods, budget, eligibility terms'}</button>
-      {optionsOpen&&<div className="grid gap-3 sm:grid-cols-2">
+    <details className="md:hidden text-xs text-[#95ABC3]">
+      <summary className="cursor-pointer min-h-[36px] flex items-center select-none">{n(dataset.opportunities.length)} call records · {classificationLabel}</summary>
+      <div className="pt-1 pb-2 text-[11.5px] leading-relaxed text-[#8EA2BF]">{scopeText(dataset)} · snapshot {dataset.snapshot}. Private, on-device matching with no paid AI calls.</div>
+    </details>
+    <div className="hidden md:block text-xs text-[#95ABC3]">{scopeText(dataset)} · {n(dataset.opportunities.length)} call records · {classificationLabel} · snapshot {dataset.snapshot}</div>
+    <form className={panel+' p-3.5 sm:p-6 space-y-3 sm:space-y-4'} onSubmit={search}>
+      <label className="block space-y-1.5 text-sm font-medium"><span>What research are you pursuing?</span><textarea required value={topic} onChange={e=>setTopic(e.target.value)} rows={2} maxLength={1400} className={control+' resize-y'} placeholder="e.g. biological anthropology, climate adaptation"/></label>
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">{['Archaeology','Anthropology','Climate adaptation','Neuroscience'].map(t=><button key={t} type="button" onClick={()=>setTopic(t)} className="min-h-[36px] md:min-h-0 rounded-full border border-[#334761] px-3 py-1.5 text-xs text-[#ACC0D6] hover:bg-[#1A2B42] whitespace-nowrap shrink-0">{t}</button>)}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={()=>setOptionsOpen(!optionsOpen)} aria-expanded={optionsOpen} className="min-h-[40px] md:min-h-0 text-xs sm:text-sm text-[#D4B978] hover:underline">{optionsOpen?'− Hide preferences':'+ Methods, budget, eligibility'}</button>
+        <div className="flex items-center gap-2 ml-auto">
+          {running&&<button type="button" className={smallBtn} onClick={cancel}>Cancel</button>}
+          <button type="submit" disabled={running} className="min-h-[44px] rounded-xl md:rounded-lg bg-[#D4AF37] px-4 sm:px-5 py-2.5 text-sm font-semibold text-[#0C1421] inline-flex gap-2 items-center disabled:opacity-50"><Search size={16}/>{running?'Finding…':'Find'}</button>
+        </div>
+      </div>
+      {optionsOpen&&<div className="grid gap-3 sm:grid-cols-2 pt-2 border-t border-[#1D2B3F]">
         <label className="text-xs text-[#ACBFD6]">Research methods (optional)<input className={control+' mt-1'} value={methods} onChange={e=>setMethods(e.target.value)} maxLength={500} placeholder="e.g. ethnography, Bayesian statistics"/></label>
         <label className="text-xs text-[#ACBFD6]">Eligibility terms to look for (not a decision)<input className={control+' mt-1'} value={eligibility} onChange={e=>setEligibility(e.target.value)} maxLength={250} placeholder="e.g. nonprofit, university"/></label>
         <label className="text-xs text-[#ACBFD6]">Desired award amount (optional)<span className="flex gap-2 mt-1"><input type="number" min="1" value={budget} onChange={e=>setBudget(e.target.value)} className={control+' min-w-0'} placeholder="Amount"/><select aria-label="Desired currency" className={control+' !w-24'} value={currency} onChange={e=>setCurrency(e.target.value)}>{['USD','GBP','EUR','CAD','AUD'].map(c=><option key={c}>{c}</option>)}</select></span></label>
         <label className="text-xs text-[#ACBFD6]">Topic terms required<select className={control+' mt-1'} value={threshold} onChange={e=>setThreshold(e.target.value)}><option value="0.25">Broad · at least 25%</option><option value="0.5">Balanced · at least 50%</option><option value="1">All topic terms</option></select></label>
       </div>}
-      <div className="flex flex-wrap items-center gap-3"><button type="submit" disabled={running} className="rounded-lg bg-[#D4AF37] px-5 py-2.5 text-sm font-semibold text-[#0C1421] inline-flex gap-2 items-center disabled:opacity-50"><Search size={17}/>{running?'Finding connections…':'Find connections'}</button>{running&&<button type="button" className={smallBtn} onClick={cancel}>Cancel</button>}<span className="text-xs text-[#95ABC3]">Private, on-device matching · no paid AI calls</span></div>
+      <span className="hidden sm:block text-xs text-[#95ABC3]">Private, on-device matching · no paid AI calls</span>
       {running&&<div role="status" className="text-xs text-[#9CB1CA]"><div className="h-2 mb-2 rounded-full overflow-hidden bg-[#1C3044]"><div className="bg-[#D4AF37] h-full transition-all" style={{width:progress+'%'}}/></div>Scanning loaded records and evidence links · {progress}%</div>}
       {error&&<p role="alert" className="text-sm text-[#F4B6A5]">{error}</p>}
     </form>
-    {!result&&!running&&!error&&<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{[{icon:Landmark,label:'Funding opportunities',desc:'Separate posted calls from forecast and unverified records.'},{icon:Users,label:'Potential collaborators',desc:'Trace each recommendation to recorded research projects.'},{icon:TrendingUp,label:'Research signals',desc:'Compare topic representation within the loaded archive.'}].map(x=><div key={x.label} className={panel+' p-4'}><x.icon className="text-[#D4B978] mb-2" size={22}/><div className="font-medium">{x.label}</div><div className="text-xs mt-1 text-[#9CB1CA]">{x.desc}</div></div>)}</div>}
-    {result&&<section aria-label="Discovery results" className="space-y-4">
-      <div role="status" className="text-sm text-[#A9BFD8]">Results for <strong className="text-[#F5EFE0]">{result.query.topic}</strong> · {n(result.matchedProjects)} matching projects · {n(result.postedCount)} posted call candidates · date checked {result.asOf} UTC.</div>
-      <div className="flex flex-wrap gap-2" aria-label="Result categories">{tabs.map(t=><button type="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)} className={`inline-flex gap-1.5 items-center border rounded-lg px-3 py-2 text-xs sm:text-sm ${tab===t.id?'border-[#D4AF37] bg-[#D4AF37]/10 text-[#F5EFE0]':'border-[#253348] bg-[#0C1421] text-[#9CB1CA]'}`}><t.icon size={15}/>{t.label}{t.count!==undefined?<span className="font-mono text-[11px]"> {n(t.count)}</span>:null}</button>)}</div>
+    {!result&&!running&&!error&&<div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">{[{icon:Landmark,label:'Funding opportunities',desc:'Separate posted calls from forecast and unverified records.'},{icon:Users,label:'Potential collaborators',desc:'Trace each recommendation to recorded research projects.'},{icon:TrendingUp,label:'Research signals',desc:'Compare topic representation within the loaded archive.'}].map(x=><div key={x.label} className={panel+' p-3.5 sm:p-4 flex sm:block items-start gap-3'}><x.icon className="text-[#D4B978] shrink-0 sm:mb-2 mt-0.5" size={20}/><div className="min-w-0"><div className="text-sm font-medium">{x.label}</div><div className="text-xs mt-0.5 sm:mt-1 text-[#9CB1CA] leading-snug">{x.desc}</div></div></div>)}</div>}
+    {result&&<section ref={resultsRef} aria-label="Discovery results" className="space-y-3.5 sm:space-y-4 scroll-mt-14">
+      <div role="status" className="text-xs sm:text-sm text-[#A9BFD8]"><strong className="text-[#F5EFE0]">{n(result.matchedProjects)}</strong> matching projects · <strong className="text-[#F5EFE0]">{n(result.postedCount)}</strong> posted calls <span className="hidden sm:inline">for {result.query.topic} · checked {result.asOf} UTC</span></div>
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar md:flex-wrap pb-0.5" aria-label="Result categories">{tabs.map(t=><button type="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)} className={`min-h-[40px] md:min-h-0 inline-flex gap-1.5 items-center border rounded-xl md:rounded-lg px-3 py-2 text-xs sm:text-sm whitespace-nowrap shrink-0 ${tab===t.id?'border-[#D4AF37] bg-[#D4AF37]/10 text-[#F5EFE0]':'border-[#253348] bg-[#0C1421] text-[#9CB1CA]'}`}><t.icon size={15}/>{t.label}{t.count!==undefined?<span className="font-mono text-[11px] tabular-nums"> {n(t.count)}</span>:null}</button>)}</div>
       {tab==='calls'&&<>
-        <div className="flex flex-wrap justify-between items-center gap-2"><div className="flex gap-2 flex-wrap"><button onClick={()=>setCallTab('posted')} aria-pressed={callTab==='posted'} className={smallBtn+(callTab==='posted'?' !border-[#72D8B4]':'')}>Posted {n(result.postedCount)}</button><button onClick={()=>setCallTab('watch')} aria-pressed={callTab==='watch'} className={smallBtn+(callTab==='watch'?' !border-[#D4AF37]':'')}>Watchlist {n(result.watchCount)}</button></div>
-        <label className="text-xs text-[#95ABC3] flex items-center gap-2">Sort matching calls<select value={sort} onChange={e=>setSort(e.target.value as typeof sort)} className={control+' !w-auto !py-1.5'}><option value="relevance">Relevance &amp; budget</option><option value="deadline">Nearest deadline</option><option value="amount">Award max ({result.query.currency})</option></select></label></div>
-        {!!result.query.budget&&<label className="text-xs text-[#95ABC3] flex gap-2 items-center"><input type="checkbox" checked={hideOutside} onChange={e=>setHideOutside(e.target.checked)}/>Hide explicit budget incompatibilities (unknowns retained)</label>}
-        <p className="text-xs text-[#95ABC3]">Posted is the recorded source status, not a live availability check. {n(result.expiredMatches)} expired/closed matches excluded. Eligibility and award amounts must be verified at source. Distant dates over 10 years are put on the Watchlist. No currency conversion.</p>
+        <div className="flex justify-between items-center gap-2">
+          <div className="flex gap-1.5">
+            <button onClick={()=>setCallTab('posted')} aria-pressed={callTab==='posted'} className={smallBtn+(callTab==='posted'?' !border-[#72D8B4] text-[#F5EFE0]':'')}>Posted {n(result.postedCount)}</button>
+            <button onClick={()=>setCallTab('watch')} aria-pressed={callTab==='watch'} className={smallBtn+(callTab==='watch'?' !border-[#D4AF37] text-[#F5EFE0]':'')}>Watchlist {n(result.watchCount)}</button>
+          </div>
+          <button type="button" onClick={()=>setSortSheetOpen(true)} className="md:hidden min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl border border-[#2C3F5E] bg-[#0C1526] text-xs text-[#E7ECF2] shrink-0"><SlidersHorizontal size={15}/>Sort</button>
+          <label className="hidden md:flex text-xs text-[#95ABC3] items-center gap-2">Sort matching calls<select value={sort} onChange={e=>setSort(e.target.value as typeof sort)} className={control+' !w-auto !py-1.5'}><option value="relevance">Relevance &amp; budget</option><option value="deadline">Nearest deadline</option><option value="amount">Award max ({result.query.currency})</option></select></label>
+        </div>
+        {!!result.query.budget&&<label className="hidden md:flex text-xs text-[#95ABC3] gap-2 items-center"><input type="checkbox" checked={hideOutside} onChange={e=>setHideOutside(e.target.checked)}/>Hide explicit budget incompatibilities (unknowns retained)</label>}
+        <details className="md:hidden text-[11.5px] text-[#8EA2BF]">
+          <summary className="cursor-pointer min-h-[36px] flex items-center select-none">Source &amp; deadline verification note</summary>
+          <p className="pb-1 leading-relaxed">Posted is the recorded source status, not a live availability check. {n(result.expiredMatches)} expired/closed matches excluded. Eligibility and award amounts must be verified at source. Distant dates over 10 years are put on the Watchlist. No currency conversion.</p>
+        </details>
+        <p className="hidden md:block text-xs text-[#95ABC3]">Posted is the recorded source status, not a live availability check. {n(result.expiredMatches)} expired/closed matches excluded. Eligibility and award amounts must be verified at source. Distant dates over 10 years are put on the Watchlist. No currency conversion.</p>
         {callRows.length?callRows.slice(0,40).map(callRow):empty(callTab==='posted'?'No matching posted calls in these records. Try the Watchlist or Funders; historical matches are not open grants.':'No matching watchlist calls in these records.')}
       </>}
       {tab==='projects'&&(result.projects.length?result.projects.map(projectRow):empty('No matching recorded projects. Try a broader query or increase data coverage.'))}
@@ -129,6 +161,11 @@ export function EcosystemIntelligence({dataset,classificationLabel,savedState,on
       </div>}
       {result.truncated&&<p className="text-xs text-[#95ABC3]">Up to 40 highest-ranked results are displayed per category; summary counts include all matching loaded records. Call sorting and filtering are applied to all matching calls before showing the top 40.</p>}
       <p className="text-xs leading-relaxed text-[#95ABC3]">Relevance is a transparent topic-term overlap heuristic, with extra weight for titles and direct source text; optional method terms, budget fit, and literal eligibility mentions help rank candidates. It is not an award probability. Links to projects and calls are observed records; recommendations are inferred and do not establish a relationship, professional status, or willingness to collaborate.</p>
+      <MobileBottomSheet open={sortSheetOpen} onClose={()=>setSortSheetOpen(false)} title="Sort & filter calls" subtitle={`${n(callRows.length)} matching calls`}>
+        <label className="block space-y-1.5 text-xs text-[#95ABC3]"><span>Sort matching calls</span><select value={sort} onChange={e=>setSort(e.target.value as typeof sort)} className={control}><option value="relevance">Relevance &amp; budget</option><option value="deadline">Nearest deadline</option><option value="amount">Award max ({result.query.currency})</option></select></label>
+        {!!result.query.budget&&<label className="min-h-[44px] flex items-center gap-2.5 text-sm text-[#CBD5E1]"><input type="checkbox" checked={hideOutside} onChange={e=>setHideOutside(e.target.checked)} className="w-4 h-4"/>Hide explicit budget incompatibilities</label>}
+        <button type="button" onClick={()=>setSortSheetOpen(false)} className="w-full min-h-[44px] rounded-xl bg-[#E7ECF2] text-[#09101E] text-sm font-semibold">Apply</button>
+      </MobileBottomSheet>
     </section>}
   </div>;
 }

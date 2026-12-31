@@ -4,23 +4,27 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Bookmark,
   Box,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  MoreHorizontal,
   Network,
+  SlidersHorizontal,
 } from 'lucide-react';
-import type { AsehDataset, SelectedEntity } from '../types/commons';
+import type { AsehDataset, ItemActionStatus, SavedState, SelectedEntity } from '../types/commons';
 import type { UniverseLayout, UniverseNodeKind, UniverseNodeRecord } from '../data/universeLayout';
-import type { DisciplineId } from '../data/disciplines';
-import { DISCIPLINE_BY_ID, classifyProjectDiscipline, projectDisciplineLabel, projectDisciplineBasis } from '../data/disciplines';
+import { DISCIPLINES, type DisciplineId } from '../data/disciplines';
+import { classifyProjectDiscipline, projectDisciplineLabel, projectDisciplineBasis } from '../data/disciplines';
 import { classifyProject, type ClassificationMode } from '../data/classificationEngine';
 import { inferRegionFromRecord, type NlSearchResult } from '../data/nlSearchEngine';
 import { computeDeadlineInfo, formatExactMoney } from '../data/matchingEngine';
 import { EntityShapeGlyph } from './EntityShapeGlyph';
+import { MobileBottomSheet } from './MobileBottomSheet';
 import type { UniverseLayers } from './ScientificUniverse';
 
-type TextTab = 'all' | 'funder' | 'opportunity' | 'project' | 'scientist' | 'institution';
+type TextTab = 'all' | 'opportunity' | 'funder' | 'project' | 'scientist' | 'institution' | 'publication' | 'question';
 type SortKey =
   | 'relevance'
   | 'name'
@@ -36,6 +40,8 @@ interface UniverseTextViewProps {
   dataset: AsehDataset;
   layout: UniverseLayout;
   layers: UniverseLayers;
+  questionNodes?: UniverseNodeRecord[];
+  publicationNodes?: UniverseNodeRecord[];
   filterDiscipline: DisciplineId | null;
   hiddenDisciplines: Set<DisciplineId>;
   filterKind: UniverseNodeKind | null;
@@ -45,6 +51,11 @@ interface UniverseTextViewProps {
   onLocateInMode: (mode: '3d' | '2d', record: UniverseNodeRecord) => void;
   classificationMode?: ClassificationMode;
   multidisciplinaryMode?: boolean;
+  savedState?: SavedState;
+  onSetStatus?: (id: string, status: ItemActionStatus | null) => void;
+  onToggleLayer?: (k: keyof UniverseLayers) => void;
+  onSelectFilterDiscipline?: (id: DisciplineId | null) => void;
+  onClearAllFilters?: () => void;
 }
 
 const PAGE_SIZE = 25;
@@ -75,10 +86,22 @@ function summarizeFundingByCurrency(projectIds: string[], dataset: AsehDataset):
   return { label: groups.map(g => `${formatExactMoney(Math.round(g.amount), g.currency)} (${g.measure.replaceAll('_',' ')})`).join(' · '), maxSingle: single?.amount ?? null, currency: single?.currency ?? null };
 }
 
+const KIND_LABELS: Record<UniverseNodeKind, string> = {
+  opportunity: 'Opportunity',
+  funder: 'Funder',
+  project: 'Project',
+  scientist: 'Scientist',
+  institution: 'Organization',
+  publication: 'Publication',
+  question: 'Question',
+};
+
 export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
   dataset,
   layout,
   layers,
+  questionNodes = [],
+  publicationNodes = [],
   filterDiscipline,
   hiddenDisciplines,
   filterKind,
@@ -88,11 +111,18 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
   onLocateInMode,
   classificationMode = 'phase2b_inferred',
   multidisciplinaryMode = false,
+  savedState,
+  onSetStatus,
+  onToggleLayer,
+  onSelectFilterDiscipline,
+  onClearAllFilters,
 }) => {
   const [tab, setTab] = useState<TextTab>('all');
   const [sortKey, setSortKey] = useState<SortKey>(nlResult ? 'relevance' : 'amount');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(0);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   // Text search should lead with relevance regardless of the prior browse sort.
   useEffect(() => {
@@ -175,6 +205,12 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         projectCount = r.entity.item.projectIds.length;
         scientistCount = r.entity.item.scientistIds.length;
         locationHint = r.entity.item.name;
+      } else if (r.entity.kind === 'publication') {
+        dateStr = r.entity.item.year ? String(r.entity.item.year) : null;
+        locationHint = r.entity.item.venue || 'OpenAlex';
+      } else if (r.entity.kind === 'question') {
+        dateStr = r.entity.item.targetDeadline || r.entity.item.createdAt?.slice(0, 10) || null;
+        locationHint = 'Local proposal';
       }
 
       out.push({
@@ -204,6 +240,8 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     if (nlResult || layers.projects) layout.projects.forEach(pushNodeRecord);
     if (nlResult || layers.scientists) layout.scientists.forEach(pushNodeRecord);
     if (nlResult || layers.institutions) layout.institutions.forEach(pushNodeRecord);
+    if (nlResult || layers.publications) publicationNodes.forEach(pushNodeRecord);
+    if (nlResult || layers.questions) questionNodes.forEach(pushNodeRecord);
 
     // Overflow loaded projects beyond 3D/2D render cap — keeps Text View honest across 100k–304k loaded records!
     if ((nlResult || layers.projects) && dataset.projects.length > layout.projects.length) {
@@ -249,17 +287,19 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     }
 
     return out;
-  }, [dataset, layout, layers, hiddenDisciplines, filterKind, filterDiscipline, nlResult, classificationMode]);
+  }, [dataset, layout, layers, publicationNodes, questionNodes, hiddenDisciplines, filterKind, filterDiscipline, nlResult, classificationMode]);
 
   // Tab counts
   const tabCounts = useMemo(() => {
-    const c = { all: allRows.length, funder: 0, opportunity: 0, project: 0, scientist: 0, institution: 0 };
+    const c = { all: allRows.length, funder: 0, opportunity: 0, project: 0, scientist: 0, institution: 0, publication: 0, question: 0 };
     for (const row of allRows) {
       if (row.kind === 'funder') c.funder++;
       else if (row.kind === 'opportunity') c.opportunity++;
       else if (row.kind === 'project') c.project++;
       else if (row.kind === 'scientist') c.scientist++;
       else if (row.kind === 'institution') c.institution++;
+      else if (row.kind === 'publication') c.publication++;
+      else if (row.kind === 'question') c.question++;
     }
     return c;
   }, [allRows]);
@@ -322,6 +362,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
       let deadlineLabel = '—';
       let location = 'Not reported';
       let subMeta = '';
+      let description = '';
       let url: string | null = null;
       let record = r.nodeRecord;
 
@@ -329,7 +370,8 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         const f = r.entity.item;
         fundingLabel = summarizeFundingByCurrency(f.loadedProjectIds, dataset).label;
         location = inferRegionFromRecord(f.providers.join(' '), f.name, f.url);
-        subMeta = `${f.role.replace('_', ' ')} · ${f.loadedProjectIds.length} loaded`;
+        subMeta = `${f.role.replace('_', ' ')} · ${f.loadedProjectIds.length.toLocaleString('en-US')} loaded projects`;
+        description = f.topics?.length ? `Topics: ${f.topics.slice(0, 4).join(', ')}` : '';
         url = safeHref(f.url);
       } else if (r.entity.kind === 'opportunity') {
         const op = r.entity.item;
@@ -338,6 +380,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         fundingLabel = op.max ? formatExactMoney(op.max, op.currency) : 'Not reported';
         location = inferRegionFromRecord(op.provider, op.title, op.url);
         subMeta = op.funders?.map((x) => x.name).join(', ') || op.provider || 'Unattributed agency';
+        description = op.summary?.trim() || '';
         url = safeHref(op.url);
       } else if (r.entity.kind === 'project') {
         const p = r.entity.item;
@@ -345,6 +388,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         fundingLabel = formatExactMoney(p.amount, p.currency) + (p.measure ? ` (${p.measure.replaceAll('_', ' ')})` : '');
         location = inferRegionFromRecord(p.provider, p.orgs?.map((o) => o.name).join(' ') || p.title, p.url);
         subMeta = `${p.funders?.map((x) => x.name + (x.relation === 'administered_by' ? ' (administrator)' : '')).join(', ') || 'Unattributed'} · ${p.status || 'status unknown'}`;
+        description = p.summary?.trim() || (p.topics?.length ? `Topics: ${p.topics.slice(0, 4).join(', ')}` : '');
         url = safeHref(p.url);
         if (!record) {
           const cl = layout.clusters.find((c) => c.id === cls.primaryId) || layout.clusters[0];
@@ -369,13 +413,29 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         fundingLabel = summarizeFundingByCurrency(s.projectIds, dataset).label;
         location = inferRegionFromRecord(s.provider, s.orgs.join(' '), s.url);
         subMeta = s.orgs.slice(0, 2).join(', ') || 'Affiliation not reported';
+        description = s.topics?.length ? `Linked research: ${s.topics.slice(0, 4).join(', ')}` : `${s.projectIds.length} linked project${s.projectIds.length === 1 ? '' : 's'}`;
         url = safeHref(s.url);
       } else if (r.entity.kind === 'organization') {
         const o = r.entity.item;
         fundingLabel = summarizeFundingByCurrency(o.projectIds, dataset).label;
         location = inferRegionFromRecord('', o.name, o.url);
         subMeta = o.funders.slice(0, 2).join(', ') || 'ASEH recorded org';
+        description = `${o.projectIds.length.toLocaleString('en-US')} projects · ${o.scientistIds.length.toLocaleString('en-US')} researchers`;
         url = safeHref(o.url);
+      } else if (r.entity.kind === 'publication') {
+        const pub = r.entity.item;
+        fundingLabel = 'Not applicable';
+        location = pub.venue || 'OpenAlex';
+        subMeta = `${pub.authors.slice(0, 2).join(', ') || 'Author unreported'}${pub.year ? ' · ' + pub.year : ''}`;
+        description = pub.concepts?.length ? pub.concepts.slice(0, 4).join(', ') : '';
+        url = safeHref(pub.url || (pub.doi ? `https://doi.org/${pub.doi}` : null));
+      } else if (r.entity.kind === 'question') {
+        const q = r.entity.item;
+        fundingLabel = q.estimatedBudget ? formatExactMoney(q.estimatedBudget, q.currency) : 'Not reported';
+        deadlineLabel = q.targetDeadline || '—';
+        location = 'Local proposal';
+        subMeta = q.disciplines.slice(0, 2).join(', ') || 'Research proposal';
+        description = q.description || '';
       }
 
       return {
@@ -391,6 +451,7 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         dateStr: r.dateStr,
         location,
         subMeta,
+        description,
         url,
       };
     });
@@ -410,21 +471,94 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
     return sortDir === 'asc' ? <ArrowUp className="w-3 h-3 text-[#10B981]" /> : <ArrowDown className="w-3 h-3 text-[#10B981]" />;
   };
 
-  const tabDefs: Array<{ id: TextTab; label: string }> = [
-    { id: 'all', label: `All (${tabCounts.all.toLocaleString('en-US')})` },
-    { id: 'funder', label: `Funders (${tabCounts.funder.toLocaleString('en-US')})` },
-    { id: 'opportunity', label: `Opportunities (${tabCounts.opportunity.toLocaleString('en-US')})` },
-    { id: 'project', label: `Projects (${tabCounts.project.toLocaleString('en-US')})` },
-    { id: 'scientist', label: `Scientists (${tabCounts.scientist.toLocaleString('en-US')})` },
-    { id: 'institution', label: `Orgs (${tabCounts.institution.toLocaleString('en-US')})` },
+  const tabDefs: Array<{ id: TextTab; label: string; shortLabel: string; count: number }> = [
+    { id: 'all', label: `All (${tabCounts.all.toLocaleString('en-US')})`, shortLabel: 'All', count: tabCounts.all },
+    { id: 'opportunity', label: `Opportunities (${tabCounts.opportunity.toLocaleString('en-US')})`, shortLabel: 'Grants', count: tabCounts.opportunity },
+    { id: 'funder', label: `Funders (${tabCounts.funder.toLocaleString('en-US')})`, shortLabel: 'Funders', count: tabCounts.funder },
+    { id: 'project', label: `Projects (${tabCounts.project.toLocaleString('en-US')})`, shortLabel: 'Projects', count: tabCounts.project },
+    { id: 'scientist', label: `Scientists (${tabCounts.scientist.toLocaleString('en-US')})`, shortLabel: 'Scientists', count: tabCounts.scientist },
+    { id: 'institution', label: `Orgs (${tabCounts.institution.toLocaleString('en-US')})`, shortLabel: 'Orgs', count: tabCounts.institution },
+    { id: 'publication', label: `Papers (${tabCounts.publication.toLocaleString('en-US')})`, shortLabel: 'Papers', count: tabCounts.publication },
+    { id: 'question', label: `Other (${tabCounts.question.toLocaleString('en-US')})`, shortLabel: 'Other', count: tabCounts.question },
   ];
 
+  const desktopTabDefs = tabDefs.filter((t) => (t.id !== 'publication' && t.id !== 'question') || t.count > 0);
+  const mobileHasActiveFilters = filterDiscipline !== null || hiddenDisciplines.size > 0 || filterKind !== null;
+
   return (
-    <div className="w-full h-full bg-[#060A13] text-[#E7ECF2] flex flex-col pt-[76px] pb-[155px] px-3 sm:px-6 overflow-hidden">
-      {/* Sub-header tabs & sort bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-3 border-b border-[#1B2639] pr-0 lg:pr-[240px]">
+    <div className="w-full md:h-full bg-[#060A13] text-[#E7ECF2] flex flex-col pt-2 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] md:pt-[76px] md:pb-[155px] px-3 sm:px-6 md:overflow-hidden">
+      {/* Mobile Compact Category Toolbar + Sort/Filter Sheet Trigger (< 768px) */}
+      <div className="md:hidden flex items-center gap-2 pb-2 border-b border-[#1A2538]">
+        <div
+          className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+          role="tablist"
+          aria-label="Filter results by entity type"
+        >
+          {tabDefs.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setTab(t.id);
+                  setPage(0);
+                }}
+                className={`min-h-[40px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors border ${
+                  active
+                    ? 'bg-[#E7ECF2] text-[#09101E] border-[#E7ECF2]'
+                    : 'bg-[#0B1220] text-[#9BB0CB] border-[#1E2B3E] active:bg-[#142034]'
+                }`}
+              >
+                {t.shortLabel}
+                {t.count > 0 && (
+                  <span className={`ml-1.5 font-mono text-[10.5px] tabular-nums ${active ? 'text-[#334155]' : 'text-[#6E83A0]'}`}>
+                    {t.count.toLocaleString('en-US')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMobileFilterOpen(true)}
+          aria-label="Sort and filter results"
+          className={`min-h-[44px] min-w-[44px] px-2.5 inline-flex items-center justify-center gap-1 rounded-xl border text-xs font-medium shrink-0 transition-colors ${
+            mobileHasActiveFilters
+              ? 'bg-[#172842] border-[#D4AF37] text-[#F5EFE0]'
+              : 'bg-[#0B1220] border-[#243248] text-[#CBD5E1]'
+          }`}
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Mobile Compact Match Count Line (hidden when search summary bar already displays match count) */}
+      {!nlResult && (
+        <div className="md:hidden pt-1.5 pb-1 flex items-center justify-between gap-2 text-[11px] text-[#8EA2BF]">
+          <span className="font-mono tabular-nums truncate">
+            {filteredAndSorted.length.toLocaleString('en-US')} result{filteredAndSorted.length === 1 ? '' : 's'}
+            {tab !== 'all' ? ` · ${tabDefs.find((t) => t.id === tab)?.shortLabel}` : ''}
+            {filterDiscipline ? ` · ${DISCIPLINES.find((d) => d.id === filterDiscipline)?.shortLabel || filterDiscipline}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setMobileFilterOpen(true)}
+            className="text-[11px] font-medium text-[#A9B9CD] shrink-0"
+          >
+            Sort: {effectiveSortKey === 'amount' ? 'Funding' : effectiveSortKey.charAt(0).toUpperCase() + effectiveSortKey.slice(1)} {sortDir === 'asc' ? '↑' : '↓'}
+          </button>
+        </div>
+      )}
+
+      {/* Desktop Sub-header tabs & sort bar (preserved intact >= 768px) */}
+      <div className="hidden md:flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-3 border-b border-[#1B2639] pr-0 lg:pr-[240px]">
         <div className="flex items-center gap-1 overflow-x-auto commons-scroll pb-0.5">
-          {tabDefs.map((t) => (
+          {desktopTabDefs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -468,11 +602,25 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Table (Desktop) / Card List (Mobile) */}
-      <div className="flex-1 overflow-y-auto commons-scroll mt-2">
+      {/* Results Container: natural page flow on mobile (<768px), internal scroll on desktop (>=768px) */}
+      <div className="md:flex-1 md:overflow-y-auto md:commons-scroll mt-1 md:mt-2">
         {pageRows.length === 0 ? (
-          <div className="py-16 text-center text-sm text-[#7A8EA8]">
-            No records match your active search, layer, or discipline filters.
+          <div className="py-12 md:py-16 px-4 text-center space-y-2">
+            <p className="text-sm text-[#9BB0CB]">
+              No records match your active search, category, or discipline filters.
+            </p>
+            {(tab !== 'all' || mobileHasActiveFilters) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('all');
+                  onClearAllFilters?.();
+                }}
+                className="min-h-[44px] px-4 rounded-xl border border-[#3B5275] text-xs font-medium text-[#E7ECF2] md:hidden"
+              >
+                Show all loaded records
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -653,75 +801,186 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
               </table>
             </div>
 
-            {/* Mobile card list */}
-            <div className="md:hidden space-y-2">
-              {pageRows.map((row) => (
-                <div
-                  key={`m:${row.record.kind}:${row.record.id}`}
-                  onClick={() => onSelectEntity(row.record.entity)}
-                  className="rounded-lg bg-[#0B1220] border border-[#1E2B3E] p-3 space-y-2"
-                >
-                  <div className="flex items-start gap-2">
-                    <EntityShapeGlyph kind={row.record.kind} color={row.record.classification.primaryColor} size={14} />
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-medium text-[#F1F5F9] leading-snug">{row.record.label}</div>
-                      <div className="text-[10.5px] text-[#7E96B8] mt-0.5">{row.subMeta}</div>
+            {/* Mobile Compact Readable Result Cards (< 768px) */}
+            <div className="md:hidden divide-y divide-[#172133]">
+              {pageRows.map((row) => {
+                const isSel = selectedEntityId === row.record.id;
+                const isMenuOpen = openMenuId === row.record.id;
+                const savedStatus = savedState?.statuses[row.record.id];
+                const isSaved = savedStatus === 'saved' || savedStatus === 'prioritized';
+                const provBasis =
+                  row.record.entity.kind === 'project'
+                    ? projectDisciplineBasis(row.record.entity.item, row.record.classification)
+                    : row.record.classification.provenance === 'source-reported'
+                      ? 'Source'
+                      : row.record.classification.provenance === 'provisional'
+                        ? 'Provisional'
+                        : row.record.classification.provenance === 'ai-inferred'
+                          ? 'Inferred'
+                          : row.record.classification.basis === 'observed'
+                            ? 'Source'
+                            : row.record.classification.basis === 'inferred'
+                              ? 'Inferred'
+                              : 'Unclassified';
+
+                return (
+                  <article
+                    key={`m:${row.record.kind}:${row.record.id}`}
+                    className={`py-3.5 px-1 transition-colors ${isSel ? 'bg-[#101C30] -mx-1 px-2 rounded-xl' : ''}`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectEntity(row.record.entity)}
+                        className="flex-1 min-w-0 text-left space-y-1.5"
+                      >
+                        {/* Quiet 1-line unboxed metadata kicker */}
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#8EA2BF]">
+                          <EntityShapeGlyph kind={row.record.kind} color={row.record.classification.primaryColor} size={11} />
+                          <span className="text-[#CBD5E1]">{KIND_LABELS[row.record.kind]}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{row.record.discipline}</span>
+                          {provBasis && provBasis !== 'Source' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#D4B978]">{provBasis}</span>
+                            </>
+                          )}
+                          {row.relevance !== null && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums text-[#86EFAC]">Rel {row.relevance}</span>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Primary Title */}
+                        <h3 className="text-[15px] font-medium leading-snug text-[#F5EFE0] line-clamp-2">
+                          {row.record.label}
+                        </h3>
+
+                        {/* Funder / Affiliated Org */}
+                        {row.subMeta && (
+                          <div className="text-xs text-[#9BB0CB] line-clamp-1">{row.subMeta}</div>
+                        )}
+
+                        {/* Funding / Deadline line */}
+                        {(row.fundingLabel !== 'Not reported' && row.fundingLabel !== 'Not applicable') ||
+                        (row.record.kind === 'opportunity' && row.deadlineLabel !== '—') ? (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] font-mono tabular-nums text-[#CEDEED]">
+                            {row.fundingLabel !== 'Not reported' && row.fundingLabel !== 'Not applicable' && (
+                              <span>{row.fundingLabel}</span>
+                            )}
+                            {row.record.kind === 'opportunity' && row.deadlineLabel !== '—' && (
+                              <span className="text-[#E2BB77]">Due {row.deadlineLabel}</span>
+                            )}
+                          </div>
+                        ) : null}
+
+                        {/* Short description excerpt */}
+                        {row.description && (
+                          <p className="text-[12.5px] leading-relaxed text-[#8EA2BF] line-clamp-2">
+                            {row.description}
+                          </p>
+                        )}
+                      </button>
+
+                      {/* Overflow menu button (>=44px touch target) */}
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuId(isMenuOpen ? null : row.record.id)}
+                        aria-expanded={isMenuOpen}
+                        aria-label={`More actions for ${row.record.label}`}
+                        className="min-h-[44px] min-w-[44px] -mt-1 -mr-1.5 flex items-center justify-center rounded-xl text-[#8EA2BF] active:bg-white/10 shrink-0"
+                      >
+                        <MoreHorizontal className="w-5 h-5" />
+                      </button>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10.5px] font-mono text-[#9EB2CE]">
-                    <span>{row.record.discipline}</span>
-                    {row.record.entity.kind === 'project' && <span>· {projectDisciplineBasis(row.record.entity.item, row.record.classification)}</span>}
-                    <span>· {row.fundingLabel}</span>
-                    {row.record.kind === 'opportunity' && <span>· {row.deadlineLabel}</span>}
-                    {row.relevance !== null && <span className="text-[#86EFAC]">· Rel {row.relevance}</span>}
-                  </div>
-                  <div className="flex items-center gap-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => onLocateInMode('2d', row.record)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] rounded border border-[#29384F] text-[#CBD5E1]"
-                    >
-                      <Network className="w-3 h-3" /> Locate 2D
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onLocateInMode('3d', row.record)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] rounded border border-[#29384F] text-[#CBD5E1]"
-                    >
-                      <Box className="w-3 h-3" /> Locate 3D
-                    </button>
-                  </div>
-                </div>
-              ))}
+
+                    {/* Expandable secondary actions */}
+                    {isMenuOpen && (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onLocateInMode('2d', row.record);
+                          }}
+                          className="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0C1526] border border-[#243248] text-xs text-[#E7ECF2]"
+                        >
+                          <Network className="w-4 h-4" /> Locate in 2D
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            onLocateInMode('3d', row.record);
+                          }}
+                          className="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0C1526] border border-[#243248] text-xs text-[#E7ECF2]"
+                        >
+                          <Box className="w-4 h-4" /> Locate in 3D
+                        </button>
+                        {onSetStatus && (
+                          <button
+                            type="button"
+                            onClick={() => onSetStatus(row.record.id, isSaved ? null : 'saved')}
+                            className={`min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl border text-xs ${
+                              isSaved
+                                ? 'bg-[#241E0D] border-[#D4AF37] text-[#F5D061]'
+                                : 'bg-[#0C1526] border-[#243248] text-[#E7ECF2]'
+                            }`}
+                          >
+                            <Bookmark className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} />
+                            {isSaved ? 'Saved' : 'Save'}
+                          </button>
+                        )}
+                        {row.url && (
+                          <a
+                            href={row.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0C1526] border border-[#243248] text-xs text-[#60A5FA]"
+                          >
+                            <ExternalLink className="w-4 h-4" /> View Source
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           </>
         )}
       </div>
 
       {/* Pagination & Scientific Integrity Notice */}
-      <div className="pt-2.5 mt-1 border-t border-[#1B2639] flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-mono text-[#7A8EA8]">
-        <div>
+      <div className="pt-3 mt-2 border-t border-[#1B2639] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[11px] font-mono text-[#7A8EA8]">
+        <div className="truncate sm:whitespace-normal">
           Showing {(safePage * PAGE_SIZE + (pageRows.length ? 1 : 0)).toLocaleString('en-US')}–
           {(safePage * PAGE_SIZE + pageRows.length).toLocaleString('en-US')} of{' '}
           {filteredAndSorted.length.toLocaleString('en-US')}
           {dataset.coverage && (
-            <>
+            <span className="hidden md:inline">
               {' '}· Loaded {dataset.coverage.selectedInternational.toLocaleString('en-US')} /{' '}
               {dataset.coverage.availableInternational.toLocaleString('en-US')} international (+baseline) ·{' '}
               {dataset.coverage.isFullArchive ? 'Full archive loaded' : 'Search covers loaded subset'}
-            </>
+            </span>
           )}
-          {!dataset.coverage && ' · Counts reflect loaded records, not full org size'}
+          {!dataset.coverage && <span className="hidden md:inline"> · Counts reflect loaded records, not full org size</span>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between sm:justify-end gap-2">
           <button
             type="button"
             disabled={safePage === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
-            className="p-1 rounded border border-[#243248] disabled:opacity-35 hover:bg-[#142034]"
+            onClick={() => {
+              setPage((p) => Math.max(0, p - 1));
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1 flex items-center justify-center rounded-xl md:rounded border border-[#243248] disabled:opacity-35 hover:bg-[#142034]"
             aria-label="Previous page"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-4 h-4 md:w-3.5 md:h-3.5" />
           </button>
           <span className="tabular-nums text-[#CBD5E1]">
             Page {safePage + 1} / {totalPages}
@@ -729,14 +988,171 @@ export const UniverseTextView: React.FC<UniverseTextViewProps> = ({
           <button
             type="button"
             disabled={safePage >= totalPages - 1}
-            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-            className="p-1 rounded border border-[#243248] disabled:opacity-35 hover:bg-[#142034]"
+            onClick={() => {
+              setPage((p) => Math.min(totalPages - 1, p + 1));
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1 flex items-center justify-center rounded-xl md:rounded border border-[#243248] disabled:opacity-35 hover:bg-[#142034]"
             aria-label="Next page"
           >
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-4 h-4 md:w-3.5 md:h-3.5" />
           </button>
         </div>
       </div>
+
+      {/* Mobile Sort & Filter Bottom Sheet */}
+      <MobileBottomSheet
+        open={mobileFilterOpen}
+        onClose={() => setMobileFilterOpen(false)}
+        title="Sort & filter results"
+        subtitle={`${filteredAndSorted.length.toLocaleString('en-US')} matching records`}
+        footer={
+          <button
+            type="button"
+            onClick={() => setMobileFilterOpen(false)}
+            className="w-full min-h-[44px] rounded-xl bg-[#E7ECF2] text-[#09101E] text-sm font-semibold"
+          >
+            Show {filteredAndSorted.length.toLocaleString('en-US')} results
+          </button>
+        }
+      >
+        {/* Sort Controls */}
+        <section className="space-y-2.5">
+          <h3 className="text-xs font-medium text-[#9BB0CB]">Sort by</h3>
+          <select
+            aria-label="Sort results"
+            value={effectiveSortKey}
+            onChange={(e) => handleSort(e.target.value as SortKey)}
+            className="w-full min-h-[44px] rounded-xl bg-[#0C1526] border border-[#2C3F5E] px-3 text-sm text-[#E7ECF2]"
+          >
+            {nlResult && <option value="relevance">Relevance</option>}
+            <option value="amount">Recorded funding</option>
+            <option value="name">Alphabetical</option>
+            <option value="projects">ASEH projects</option>
+            <option value="scientists">Connected scientists</option>
+            <option value="deadline">Deadline / time left</option>
+            <option value="date">Start / year</option>
+            <option value="discipline">Discipline</option>
+            <option value="location">Location (inferred)</option>
+          </select>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setSortDir('desc')}
+              aria-pressed={sortDir === 'desc'}
+              className={`min-h-[44px] rounded-xl border text-xs font-medium ${
+                sortDir === 'desc'
+                  ? 'bg-[#172842] border-[#D4AF37] text-white'
+                  : 'bg-[#0C1526] border-[#243248] text-[#9BB0CB]'
+              }`}
+            >
+              Descending ↓
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortDir('asc')}
+              aria-pressed={sortDir === 'asc'}
+              className={`min-h-[44px] rounded-xl border text-xs font-medium ${
+                sortDir === 'asc'
+                  ? 'bg-[#172842] border-[#D4AF37] text-white'
+                  : 'bg-[#0C1526] border-[#243248] text-[#9BB0CB]'
+              }`}
+            >
+              Ascending ↑
+            </button>
+          </div>
+        </section>
+
+        {/* Discipline Filter */}
+        {onSelectFilterDiscipline && (
+          <section className="pt-4 border-t border-[#1A2538] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-medium text-[#9BB0CB]">Scientific discipline</h3>
+              {filterDiscipline && (
+                <button
+                  type="button"
+                  onClick={() => onSelectFilterDiscipline(null)}
+                  className="text-xs text-[#D4AF37]"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {DISCIPLINES.map((d) => {
+                const active = filterDiscipline === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectFilterDiscipline(active ? null : d.id);
+                      setPage(0);
+                    }}
+                    className={`min-h-[44px] px-2.5 rounded-xl border flex items-center gap-2 text-left text-xs ${
+                      active
+                        ? 'bg-[#172842] border-[#D4AF37] text-white'
+                        : 'bg-[#0C1526] border-[#1E2B3E] text-[#CBD5E1]'
+                    }`}
+                  >
+                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: d.color }} />
+                    <span className="truncate">{d.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Loaded Entity Layers (when browsing without search) */}
+        {onToggleLayer && !nlResult && (
+          <section className="pt-4 border-t border-[#1A2538] space-y-2.5">
+            <h3 className="text-xs font-medium text-[#9BB0CB]">Include entity types in browse view</h3>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['funders', 'Funders'],
+                  ['projects', 'Projects'],
+                  ['scientists', 'Scientists'],
+                  ['institutions', 'Organizations'],
+                  ['opportunities', 'Opportunities'],
+                  ['publications', 'Publications'],
+                  ['questions', 'Questions'],
+                ] as Array<[keyof UniverseLayers, string]>
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => onToggleLayer(key)}
+                  aria-pressed={layers[key]}
+                  className={`min-h-[44px] px-3 rounded-xl border text-xs font-medium ${
+                    layers[key]
+                      ? 'bg-[#172842] border-[#3B5275] text-white'
+                      : 'bg-[#0C1526] border-[#1E2B3E] text-[#7E96B8]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {mobileHasActiveFilters && onClearAllFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              onClearAllFilters();
+              setTab('all');
+              setPage(0);
+            }}
+            className="w-full min-h-[44px] rounded-xl border border-[#3B5275] text-xs font-medium text-[#E7ECF2]"
+          >
+            Reset all filters
+          </button>
+        )}
+      </MobileBottomSheet>
     </div>
   );
 };

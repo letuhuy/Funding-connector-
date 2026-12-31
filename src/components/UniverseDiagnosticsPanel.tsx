@@ -8,6 +8,7 @@ interface UniverseDiagnosticsPanelProps {
   onToggleOpen: () => void;
   diagnostics: UniverseDiagnostics;
   renderedPubLinks: number;
+  inline?: boolean;
 }
 
 const statusLabel = (s: 'loaded' | 'not_supplied' | 'invalid') =>
@@ -21,6 +22,7 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
   onToggleOpen,
   diagnostics,
   renderedPubLinks,
+  inline = false,
 }) => {
   const totalRenderedLinks = diagnostics.renderedObservedLinks.total + renderedPubLinks;
   const totalAvailableLinks = diagnostics.availableObservedLinks.total + renderedPubLinks;
@@ -29,44 +31,30 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
     ...DISCIPLINES.map((d) => diagnostics.observedByDiscipline[d.id]?.available || 0)
   );
 
-  return (
-    <div className="flex flex-col items-end" aria-label="Graph diagnostics panel">
-      <button
-        type="button"
-        onClick={onToggleOpen}
-        aria-expanded={open}
-        aria-controls="universe-diagnostics-panel"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#09101E] border border-[#29384F] text-[11px] font-medium text-[#E2E8F0] hover:bg-[#132035] hover:border-[#3D5578] transition-colors shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
-      >
-        <Activity className="w-3.5 h-3.5 text-[#67E8F9]" aria-hidden="true" />
-        <span>Diagnostics</span>
-      </button>
-
-      <div
-        id="universe-diagnostics-panel"
-        aria-hidden={!open}
-        className={`grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out origin-top-right ${
-          open
-            ? 'grid-rows-[1fr] opacity-100 translate-y-0 mt-1.5 pointer-events-auto'
-            : 'grid-rows-[0fr] opacity-0 -translate-y-1 mt-0 pointer-events-none'
-        }`}
-      >
-        <div className="overflow-hidden">
-          <div className="w-[296px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-248px)] overflow-y-auto commons-scroll rounded-lg bg-[#09101E] border border-[#243248] p-3 shadow-2xl space-y-3 text-[#CBD5E1]">
-            {/* Header */}
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1B2639]">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#9EB2CE]">
-                Graph & Classification Diagnostics
-              </span>
-              <button
-                type="button"
-                onClick={onToggleOpen}
-                aria-label="Close diagnostics"
-                className="p-0.5 rounded text-[#7A8EA8] hover:text-white hover:bg-[#162236]"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
+  const panelBody = (
+    <div
+      className={
+        inline
+          ? 'w-full space-y-3 text-[#CBD5E1]'
+          : 'w-[296px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-248px)] overflow-y-auto commons-scroll rounded-lg bg-[#09101E] border border-[#243248] p-3 shadow-2xl space-y-3 text-[#CBD5E1]'
+      }
+    >
+      {/* Header */}
+      {!inline && (
+        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1B2639]">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-[#9EB2CE]">
+            Graph &amp; Classification Diagnostics
+          </span>
+          <button
+            type="button"
+            onClick={onToggleOpen}
+            aria-label="Close diagnostics"
+            className="p-0.5 rounded text-[#7A8EA8] hover:text-white hover:bg-[#162236]"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
             {/* 1. Coverage & Link Totals */}
             <div className="grid grid-cols-2 gap-2 font-mono text-[10px] tabular-nums">
@@ -237,8 +225,36 @@ export const UniverseDiagnosticsPanel: React.FC<UniverseDiagnosticsPanelProps> =
                 {diagnostics.sidecarDetail}
               </div>
             </div>
-          </div>
-        </div>
+    </div>
+  );
+
+  if (inline) {
+    return panelBody;
+  }
+
+  return (
+    <div className="flex flex-col items-end" aria-label="Graph diagnostics panel">
+      <button
+        type="button"
+        onClick={onToggleOpen}
+        aria-expanded={open}
+        aria-controls="universe-diagnostics-panel"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#09101E] border border-[#29384F] text-[11px] font-medium text-[#E2E8F0] hover:bg-[#132035] hover:border-[#3D5578] transition-colors shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
+      >
+        <Activity className="w-3.5 h-3.5 text-[#67E8F9]" aria-hidden="true" />
+        <span>Diagnostics</span>
+      </button>
+
+      <div
+        id="universe-diagnostics-panel"
+        aria-hidden={!open}
+        className={`grid transition-[grid-template-rows,opacity,transform] duration-200 ease-out origin-top-right ${
+          open
+            ? 'grid-rows-[1fr] opacity-100 translate-y-0 mt-1.5 pointer-events-auto'
+            : 'grid-rows-[0fr] opacity-0 -translate-y-1 mt-0 pointer-events-none'
+        }`}
+      >
+        <div className="overflow-hidden">{panelBody}</div>
       </div>
     </div>
   );

@@ -244,7 +244,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         <button
           type="button"
           onClick={() => onSetStatus(itemId, isSaved ? null : 'saved')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
             isSaved
               ? 'bg-[#141C24] text-white border-[#141C24] dark:bg-[#E7ECF2] dark:text-[#0B1016] dark:border-[#E7ECF2]'
               : 'border-[#D5D1C7] dark:border-[#2A3648] text-[#141C24] dark:text-[#E7ECF2] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]'
@@ -256,7 +256,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
         <button
           type="button"
           onClick={() => onSetStatus(itemId, isPrio ? null : 'prioritized')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+          className={`min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
             isPrio
               ? 'bg-[#14532D] text-white border-[#14532D] dark:bg-[#22C55E] dark:text-[#07190E] dark:border-[#22C55E]'
               : 'border-[#D5D1C7] dark:border-[#2A3648] text-[#141C24] dark:text-[#E7ECF2] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]'
@@ -271,7 +271,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
             onSetStatus(itemId, 'dismissed');
             onClose();
           }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] text-[#64748B] dark:text-[#94A3B8] hover:text-[#B91C1C] dark:hover:text-[#F87171] hover:border-[#FCA5A5] whitespace-nowrap shrink-0"
+          className="min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] text-[#64748B] dark:text-[#94A3B8] hover:text-[#B91C1C] dark:hover:text-[#F87171] hover:border-[#FCA5A5] whitespace-nowrap shrink-0"
         >
           <EyeOff className="w-3.5 h-3.5" />
           Dismiss
@@ -280,7 +280,7 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           <button
             type="button"
             onClick={() => onExploreEgo(entity)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] text-[#141C24] dark:text-[#E7ECF2] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B] whitespace-nowrap shrink-0"
+            className="min-h-[44px] md:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-[#D5D1C7] dark:border-[#2A3648] text-[#141C24] dark:text-[#E7ECF2] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B] whitespace-nowrap shrink-0"
           >
             <GitFork className="w-3.5 h-3.5" />
             Locate in Universe
@@ -293,9 +293,9 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
   return (
     <aside
       aria-label="Entity details"
-      className="fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] bg-[#FAF9F5] dark:bg-[#0F151E] border-l border-[#E2DFD7] dark:border-[#1E293B] shadow-2xl flex flex-col"
+      className="fixed inset-y-0 right-0 z-50 w-full sm:w-[440px] pt-safe bg-[#FAF9F5] dark:bg-[#0F151E] border-l border-[#E2DFD7] dark:border-[#1E293B] shadow-2xl flex flex-col"
     >
-      <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#E2DFD7] dark:border-[#1E293B]">
+      <div className="flex items-center justify-between px-4 sm:px-5 py-2.5 sm:py-3.5 border-b border-[#E2DFD7] dark:border-[#1E293B]">
         <div className="text-[11px] font-mono uppercase tracking-wider text-[#64748B] dark:text-[#8B9BB0]">
           {entity.kind === 'funder_group'
             ? 'Funding Organization'
@@ -313,13 +313,13 @@ export const EntityInspector: React.FC<EntityInspectorProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close inspector"
-          className="p-1.5 rounded-md text-[#53606E] dark:text-[#94A3B8] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]"
+          className="min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 md:p-1.5 -mr-2 md:mr-0 flex items-center justify-center rounded-lg md:rounded-md text-[#53606E] dark:text-[#94A3B8] hover:bg-[#EFECE4] dark:hover:bg-[#1E293B]"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5 md:w-4 md:h-4" />
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto commons-scroll px-5 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto commons-scroll px-4 sm:px-5 py-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-4">
         {entity.kind === 'opportunity' && (() => {
           const opp = entity.item;
           const url = safeHref(opp.url);
